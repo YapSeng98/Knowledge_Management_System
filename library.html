@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://lively-cloud-d5df.yapharden13.workers.dev https://rleqtargnhpsojfpegtf.supabase.co wss://rleqtargnhpsojfpegtf.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Resource library — Knowledge Management System</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -59,6 +61,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);
 .led{width:6px;height:6px;border-radius:50%;background:#2CBE8F;box-shadow:0 0 8px #2CBE8F;flex:0 0 auto;}
 .led.warn{background:#D9A036;box-shadow:0 0 8px #D9A036;}
 .led.cloud{background:#8F86F0;box-shadow:0 0 8px #8F86F0;}
+.who{background:none;border:1px solid var(--line);color:var(--ink-3);font-size:12px;padding:6px 12px;
+  border-radius:8px;margin-left:14px;flex:0 0 auto;white-space:nowrap;}
+.who:hover{color:var(--ink);border-color:var(--line-2);}
+.who.on{color:var(--ink);border-color:var(--accent-line,var(--line-2));}
 
 .wrap{position:relative;z-index:1;max-width:1440px;margin:0 auto;padding:0 32px 110px;}
 
@@ -226,6 +232,17 @@ footer{margin-top:70px;padding-top:26px;border-top:1px solid var(--line);
 @media(max-width:480px){
   .grid5{grid-template-columns:1fr;}
 }
+/* sync banner (Knowledge v2): only when something needs saying */
+.syncbar{position:relative;z-index:30;display:flex;align-items:center;gap:12px;justify-content:center;flex-wrap:wrap;
+  padding:9px 18px;font-size:12.5px;color:#F0C169;background:rgba(217,160,54,0.10);border-bottom:1px solid rgba(217,160,54,0.28);
+  backdrop-filter:blur(10px);text-align:center;}
+.syncbar[hidden]{display:none;}
+.syncbar button{font-size:12px;padding:4px 10px;color:#F0C169;border-color:rgba(217,160,54,0.35);background:none;}
+dialog form{margin:0;}
+dialog .err{font-size:12.5px;color:#F09166;min-height:1em;margin:2px 0 0;}
+dialog .small{font-size:12px;color:var(--ink-3);}
+dialog .status{white-space:normal;}
+.catver{display:block;margin-top:6px;font-size:11.5px;color:var(--ink-3);}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}.card{opacity:1!important;}}
 </style>
 </head>
@@ -238,8 +255,10 @@ footer{margin-top:70px;padding-top:26px;border-top:1px solid var(--line);
     <a class="" href="./index.html">Roadmap</a>
     <a class="on" href="./library.html">Library</a>
   </nav>
-  <div class="status"><span class="led" id="led"></span><span id="whereTxt">checking storage&hellip;</span></div>
+  <div class="status"><span class="led" id="led"></span><span id="whereTxt">Loading&hellip;</span></div>
+  <button class="who" id="acctBtn" type="button">Sign in</button>
 </div></div>
+<div class="syncbar" id="syncBanner" role="status" hidden><span id="syncBannerText"></span><button type="button" id="syncRetry">Try again</button></div>
 
 <div class="wrap">
 
@@ -274,7 +293,6 @@ footer{margin-top:70px;padding-top:26px;border-top:1px solid var(--line);
     <button class="pill" data-s="mine">Mine</button>
   </div>
   <button class="primary" id="btnAdd">Add resource</button>
-  <button id="btnCloud">Cloud sync</button>
   <button id="btnBackup">Backup</button>
   <button id="btnRestore">Restore</button>
   <button id="btnMd">Markdown</button>
@@ -313,7 +331,7 @@ footer{margin-top:70px;padding-top:26px;border-top:1px solid var(--line);
 </div>
 
 <div id="app"></div>
-<footer>Free sources only. Ticks, stars and notes are stored on this device unless cloud sync is switched on.<br>Back up regularly &mdash; browser storage disappears if you clear site data.</footer>
+<footer>Free sources only. Ticks, stars, notes and your own resources are saved on this device, and in Knowledge when you sign in with your Planner account, so your other devices see them too.<br>Backup still downloads everything as a file.<span class="catver" id="catVersion"></span></footer>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -325,644 +343,39 @@ footer{margin-top:70px;padding-top:26px;border-top:1px solid var(--line);
   <div class="dlgbtns"><button id="mdClose">Close</button></div>
 </dialog>
 
-<dialog id="dlgCloud">
-  <h3>Cloud sync</h3>
-  <div class="status" id="cloudStatus">Not connected. Data is saved locally only.</div>
-  <p>Paste your Supabase project URL and anon key, enter your email, and press Connect. No password, no confirmation email — this device (and any other you enter the same email on) will read and write the same data. The anon key is safe to store here.</p>
-  <input id="cUrl" placeholder="https://xxxxxxxx.supabase.co">
-  <input id="cKey" placeholder="anon public key">
-  <input id="cEmail" type="email" placeholder="your@email.com">
-  <div class="dlgbtns">
-    <button id="cSignout" class="ghost">Disconnect</button>
-    <button id="cPull">Pull from cloud</button>
-    <button id="cPush">Push to cloud</button>
-    <button class="primary" id="cConnect">Connect</button>
-    <button id="cClose">Close</button>
+<dialog id="dlgAcct" aria-labelledby="acctTitle">
+  <h3 id="acctTitle">Sign in</h3>
+  <div class="status" id="acctStatus" role="status"></div>
+  <form id="acctForm" method="dialog" autocomplete="on">
+    <p>Use your Planner username and password. This also signs in the Planner on this browser. Only your own account can open your Knowledge.</p>
+    <input id="acctUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Planner username" aria-label="Planner username">
+    <input id="acctPass" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">
+    <p class="err" id="acctError" role="alert"></p>
+    <div class="dlgbtns">
+      <button type="button" id="acctUseExisting" hidden>Use the Planner sign-in</button>
+      <button class="primary" id="acctSignIn" type="submit">Sign in</button>
+    </div>
+  </form>
+  <div id="acctIn" hidden>
+    <p id="acctMove" hidden></p>
+    <p class="small">Signing out keeps your progress on this device. The Planner and the Daily Brief stay signed in.</p>
+    <div class="dlgbtns">
+      <button type="button" id="acctBackup" hidden>Download old copy</button>
+      <button type="button" id="acctSync">Sync now</button>
+      <button type="button" id="acctOut" class="ghost">Sign out of Knowledge</button>
+    </div>
   </div>
+  <div class="dlgbtns"><button type="button" id="acctClose">Close</button></div>
 </dialog>
 
-<script>
-const CATS_FALLBACK=[
-  {name:"BUILD SKILLS",note:"you make the thing",accent:"#8F86F0",line:"rgba(143,134,240,0.30)",text:"#B4ADF7"},
-  {name:"DATA AND ARCHITECTURE",note:"you shape how it works",accent:"#2CBE8F",line:"rgba(44,190,143,0.30)",text:"#5FD5AF"},
-  {name:"DELIVERY SKILLS",note:"you get it shipped, with people",accent:"#E2703F",line:"rgba(226,112,63,0.30)",text:"#F09166"},
-  {name:"CROSS-CUTTING",note:"multiplies every track above",accent:"#DE6392",line:"rgba(222,99,146,0.30)",text:"#EE8CB0"},
-  {name:"MONEY AND MARKETS",note:"you understand it, grow it, protect it",accent:"#D9A036",line:"rgba(217,160,54,0.30)",text:"#F0C169"}
-];
-const LEVELS=["FOUNDATION","WORKING LEVEL","EXPERT"];
-const SUBS={"ServiceNow":"platform development","JavaScript and TypeScript":"the language of the web","Python":"scripting and data",".NET and C#":"enterprise backend","Cloud and DevOps":"where it actually runs","SQL and data":"query and model data","System design":"architecture, trade-offs","Security and identity":"no longer specialist","Business analysis":"requirements and process","Project management":"delivery and governance","Technical writing":"the invisible multiplier","AI":"working with models","Trading":"reading markets, managing risk","Finance":"money, understood and grown"};
-const SEED_FALLBACK=[
- {name:"ServiceNow",cat:0,L:[
-  [["ServiceNow University — CSA learning path","https://learning.servicenow.com","course"],
-   ["Personal Developer Instance — free","https://developer.servicenow.com","practice"],
-   ["ServiceNow product documentation","https://docs.servicenow.com","doc"]],
-  [["ServiceNow University — CAD learning path","https://learning.servicenow.com","course"],
-   ["Chuck Tomasi — JavaScript on the Now Platform","https://www.youtube.com/@ServiceNowDevProgram","video"],
-   ["SAASWITHSERVICENOW on YouTube","https://www.youtube.com/@saaswithservicenow","video"]],
-  [["Technical best practices documentation","https://docs.servicenow.com","doc"],
-   ["Developer Advocate blog on the Community","https://www.servicenow.com/community","site"],
-   ["SN Pro Tips","https://snprotips.com","site"]]]},
- {name:"JavaScript and TypeScript",cat:0,L:[
-  [["javascript.info — free full course","https://javascript.info","course"],
-   ["MDN JavaScript reference","https://developer.mozilla.org/en-US/docs/Web/JavaScript","doc"],
-   ["freeCodeCamp and Net Ninja on YouTube","https://www.youtube.com/@freecodecamp","video"]],
-  [["TypeScript handbook","https://www.typescriptlang.org/docs/handbook/intro.html","doc"],
-   ["The Odin Project — free curriculum","https://www.theodinproject.com","course"],
-   ["Node.js documentation","https://nodejs.org/docs/latest/api/","doc"]],
-  [["TypeScript Deep Dive — free book","https://basarat.gitbook.io/typescript","book"],
-   ["react.dev learn section","https://react.dev/learn","doc"],
-   ["web.dev performance guides","https://web.dev/performance","site"]]]},
- {name:"Python",cat:0,L:[
-  [["Automate the Boring Stuff — full book, free","https://automatetheboringstuff.com","book"],
-   ["Official Python tutorial","https://docs.python.org/3/tutorial/","doc"],
-   ["Corey Schafer and freeCodeCamp on YouTube","https://www.youtube.com/@coreyms","video"]],
-  [["Requests documentation","https://requests.readthedocs.io/en/latest/","doc"],
-   ["pandas documentation","https://pandas.pydata.org/docs/","doc"],
-   ["pytest documentation","https://docs.pytest.org","doc"]],
-  [["Architecture Patterns with Python — free","https://www.cosmicpython.com","book"],
-   ["FastAPI documentation","https://fastapi.tiangolo.com","doc"],
-   ["Python packaging guide","https://packaging.python.org","doc"]]]},
- {name:".NET and C#",cat:0,L:[
-  [["Microsoft Learn — C# guide","https://learn.microsoft.com/en-us/dotnet/csharp/","course"],
-   ["A tour of C#","https://learn.microsoft.com/en-us/dotnet/csharp/tour-of-csharp/","doc"],
-   ["Tim Corey and Nick Chapsas on YouTube","https://www.youtube.com/@IAmTimCorey","video"]],
-  [["ASP.NET Core documentation","https://learn.microsoft.com/en-us/aspnet/core/","doc"],
-   ["EF Core documentation","https://learn.microsoft.com/en-us/ef/core/","doc"],
-   ["xUnit documentation","https://xunit.net","doc"]],
-  [[".NET architecture guides — free ebooks","https://learn.microsoft.com/en-us/dotnet/architecture/","book"],
-   [".NET diagnostics documentation","https://learn.microsoft.com/en-us/dotnet/core/diagnostics/","doc"],
-   ["Nick Chapsas performance series","https://www.youtube.com/@nickchapsas","video"]]]},
- {name:"Cloud and DevOps",cat:0,L:[
-  [["Microsoft Learn — Azure training","https://learn.microsoft.com/en-us/training/azure/","course"],
-   ["AWS Skill Builder — digital training","https://aws.amazon.com/training/digital/","course"],
-   ["roadmap.sh DevOps roadmap","https://roadmap.sh/devops","site"]],
-  [["GitHub Actions documentation","https://docs.github.com/en/actions","doc"],
-   ["Terraform tutorials","https://developer.hashicorp.com/terraform/tutorials","course"],
-   ["Kubernetes tutorials","https://kubernetes.io/docs/tutorials/","doc"]],
-  [["Google SRE books — free online","https://sre.google/books/","book"],
-   ["Azure Well-Architected Framework","https://learn.microsoft.com/en-us/azure/well-architected/","doc"],
-   ["AWS Well-Architected Framework","https://aws.amazon.com/architecture/well-architected/","doc"]]]},
- {name:"SQL and data",cat:1,L:[
-  [["SQLBolt — one evening, start to finish","https://sqlbolt.com","practice"],
-   ["Mode SQL tutorial (now at ThoughtSpot)","https://www.thoughtspot.com/sql-tutorial","course"],
-   ["techTFQ and Alex The Analyst on YouTube","https://www.youtube.com/@techTFQ","video"]],
-  [["PostgreSQL Exercises","https://pgexercises.com","practice"],
-   ["PostgreSQL documentation","https://www.postgresql.org/docs/current/","doc"],
-   ["SQLZoo","https://sqlzoo.net","practice"]],
-  [["Use The Index, Luke — free web book","https://use-the-index-luke.com","book"],
-   ["PostgreSQL EXPLAIN chapter","https://www.postgresql.org/docs/current/using-explain.html","doc"],
-   ["Kimball Group dimensional techniques","https://www.kimballgroup.com","site"]]]},
- {name:"System design",cat:1,L:[
-  [["MDN HTTP reference","https://developer.mozilla.org/en-US/docs/Web/HTTP","doc"],
-   ["roadmap.sh system design","https://roadmap.sh/system-design","site"],
-   ["ByteByteGo on YouTube","https://www.youtube.com/@ByteByteGo","video"]],
-  [["Microservices patterns catalogue","https://microservices.io/patterns/","site"],
-   ["Enterprise Integration Patterns","https://www.enterpriseintegrationpatterns.com","site"],
-   ["Azure cloud design patterns","https://learn.microsoft.com/en-us/azure/architecture/patterns/","doc"]],
-  [["System Design Primer","https://github.com/donnemartin/system-design-primer","site"],
-   ["Google SRE books — free online","https://sre.google/books/","book"],
-   ["martinfowler.com architecture","https://martinfowler.com/architecture/","site"]]]},
- {name:"Security and identity",cat:1,L:[
-  [["OWASP Top 10","https://owasp.org/www-project-top-ten/","doc"],
-   ["PortSwigger Web Security Academy — free labs","https://portswigger.net/web-security","practice"],
-   ["OWASP and PortSwigger on YouTube","https://www.youtube.com/@PortSwiggerTV","video"]],
-  [["OAuth 2.0 specifications and guides","https://oauth.net/2/","doc"],
-   ["OpenID Connect for developers","https://openid.net/developers/","doc"],
-   ["OWASP Cheat Sheet Series","https://cheatsheetseries.owasp.org","doc"]],
-  [["PDPC — PDPA guidelines","https://www.pdpc.gov.sg","doc"],
-   ["NIST Cybersecurity Framework","https://www.nist.gov/cyberframework","doc"],
-   ["OWASP SAMM","https://owasp.org/www-project-samm/","site"]]]},
- {name:"Business analysis",cat:2,L:[
-  [["Bridging the Gap — free business analysis articles","https://www.bridging-the-gap.com/blog/","site"],
-   ["Nielsen Norman Group — User Interviews 101","https://www.nngroup.com/articles/user-interviews/","site"],
-   ["The BA Guide (Jeremy Aschenbrenner) on YouTube","https://www.youtube.com/@TheBAGuide","video"]],
-  [["Camunda BPMN tutorial","https://camunda.com/bpmn/","course"],
-   ["Jeff Patton — story mapping","https://jpattonassociates.com/story-mapping/","site"],
-   ["Mountain Goat Software — user stories","https://www.mountaingoatsoftware.com/agile/user-stories","site"]],
-  [["gojko.net — specification by example","https://gojko.net","site"],
-   ["martinfowler.com bliki","https://martinfowler.com/bliki/","site"],
-   ["Liberating Structures — free facilitation patterns","https://www.liberatingstructures.com/","site"]]]},
- {name:"Project management",cat:2,L:[
-  [["Project Management (Adrienne Watt) — free open textbook","https://opentextbc.ca/projectmanagement/","book"],
-   ["PM² — free open project management methodology","https://pm2.europa.eu/","doc"],
-   ["Adriana Girdler on YouTube","https://www.youtube.com/@AdrianaGirdler","video"]],
-  [["The Scrum Guide — free, under 20 pages","https://scrumguides.org","doc"],
-   ["The Kanban Guide","https://kanbanguides.org","doc"],
-   ["Atlassian Agile Coach","https://www.atlassian.com/agile","course"]],
-  [["Scrum.org resources and open assessments","https://www.scrum.org","practice"],
-   ["LeSS framework material","https://less.works","site"],
-   ["David McLachlan on YouTube","https://www.youtube.com/@davidmclachlanproject","video"]]]},
- {name:"Technical writing",cat:2,L:[
-  [["Google technical writing courses — free","https://developers.google.com/tech-writing","course"],
-   ["Plain language guide (digital.gov)","https://digital.gov/guides/plain-language","site"],
-   ["Write the Docs guides","https://www.writethedocs.org","site"]],
-  [["Architecture decision records","https://adr.github.io","site"],
-   ["Diátaxis documentation framework","https://diataxis.fr","doc"],
-   ["Google developer documentation style guide","https://developers.google.com/style","doc"]],
-  [["Google SRE — postmortem chapters","https://sre.google/books/","book"],
-   ["Diátaxis — the four modes","https://diataxis.fr","doc"],
-   ["Write the Docs conference talks","https://www.writethedocs.org","video"]]]},
- {name:"AI",cat:3,L:[
-  [["Claude documentation — prompt engineering","https://docs.claude.com","doc"],
-   ["Anthropic engineering blog","https://www.anthropic.com/engineering","site"],
-   ["Practice on your own documents first",null,"practice"]],
-  [["Claude prompt engineering guide","https://docs.claude.com","doc"],
-   ["Claude cookbooks","https://github.com/anthropics/claude-cookbooks","practice"],
-   ["Your own saved prompts, refined over time",null,"practice"]],
-  [["Claude API documentation","https://docs.claude.com","doc"],
-   ["Model Context Protocol","https://modelcontextprotocol.io","doc"],
-   ["Claude cookbooks","https://github.com/anthropics/claude-cookbooks","practice"]]]},
- {name:"Trading",cat:4,L:[
-  [["Babypips — School of Pipsology, full free structured course","https://www.babypips.com/learn/forex","course"],
-   ["CME Group — free futures and derivatives education","https://www.cmegroup.com/education","course"],
-   ["MIT OpenCourseWare — Principles of Microeconomics, full free course","https://ocw.mit.edu/courses/14-01sc-principles-of-microeconomics-fall-2011/","course"]],
-  [["TradingView — free charting, backtest a strategy","https://www.tradingview.com","practice"],
-   ["Khan Academy — Finance and Capital Markets, full free course","https://www.khanacademy.org/economics-finance-domain/core-finance","course"],
-   ["MIT OpenCourseWare — Adaptive Markets: Financial Market Dynamics and Human Behavior, full free graduate course","https://ocw.mit.edu/courses/15-481x-adaptive-markets-financial-market-dynamics-and-human-behavior-fall-2022/","course"]],
-  [["CBOE Options Institute — free options education","https://www.cboe.com/optionsinstitute/","course"],
-   ["Options Industry Council — free options education","https://www.optionseducation.org","course"],
-   ["Damodaran Online — free Corporate Finance course, NYU Stern","https://pages.stern.nyu.edu/~adamodar/New_Home_Page/webcastcfspr25.htm","course"],
-   ["MIT OpenCourseWare — Analytics of Finance, full free graduate course","https://ocw.mit.edu/courses/15-450-analytics-of-finance-fall-2010/","course"],
-   ["MIT OpenCourseWare — FinTech: Shaping the Financial World, full free graduate course","https://ocw.mit.edu/courses/15-s08-fintech-shaping-the-financial-world-spring-2020/","course"]]]},
- {name:"Finance",cat:4,L:[
-  [["Khan Academy — personal finance course, free","https://www.khanacademy.org/college-careers-more/personal-finance","course"],
-   ["OpenLearn (Open University) — Managing My Money, free course, no login required","https://www.open.edu/openlearn/money-business/managing-my-money","course"],
-   ["OpenLearn (Open University) — MSE's Academy of Money, free course, no login required","https://www.open.edu/openlearn/money-business/mses-academy-money","course"]],
-  [["MIT OpenCourseWare — Investments, full free course","https://ocw.mit.edu/courses/15-433-investments-spring-2003/","course"],
-   ["Damodaran Online — free accounting course, reading financial statements","https://pages.stern.nyu.edu/~adamodar/New_Home_Page/webcastacctg.htm","course"],
-   ["MIT OpenCourseWare — Consumer Finance: Markets, Product Design, and FinTech, full free course","https://ocw.mit.edu/courses/15-483-consumer-finance-markets-product-design-and-fintech-spring-2018/","course"],
-   ["OpenLearn (Open University) — Managing My Investments, free course, no login required","https://www.open.edu/openlearn/money-business/managing-my-investments","course"],
-   ["OpenLearn (Open University) — Organisations and the Financial System, free course, no login required","https://www.open.edu/openlearn/money-business/organisations-and-the-financial-system","course"]],
-  [["MIT OpenCourseWare — Finance Theory I, full free course","https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/","course"],
-   ["Damodaran Online — free Valuation course, NYU Stern","https://pages.stern.nyu.edu/~adamodar/New_Home_Page/webcasteqspr25.htm","course"],
-   ["CFA Institute Research Foundation — free publications","https://rpc.cfainstitute.org/research/foundation","book"],
-   ["MIT OpenCourseWare — Finance Theory II, full free graduate course","https://ocw.mit.edu/courses/15-402-finance-theory-ii-spring-2003/","course"],
-   ["MIT OpenCourseWare — Practice of Finance: Advanced Corporate Risk Management, full free graduate course","https://ocw.mit.edu/courses/15-997-practice-of-finance-advanced-corporate-risk-management-spring-2009/","course"]]]}
-];
-let CATS=CATS_FALLBACK, SEED=SEED_FALLBACK;
+<dialog id="dlgMove" aria-labelledby="moveTitle">
+  <h3 id="moveTitle">Your progress is now in Knowledge</h3>
+  <p id="moveText"></p>
+  <p class="small">The old copy stays in this browser too. Download it if you want a file.</p>
+  <div class="dlgbtns"><button type="button" id="moveBackup">Download old copy</button><button class="primary" type="button" id="moveOk">OK</button></div>
+</dialog>
 
-const KEY="kms-library-v1", CFGKEY="kms-cloud-cfg";
-const DEFAULT_CLOUD_URL="https://jhhzdnyjusufyhevczcr.supabase.co";
-const DEFAULT_CLOUD_KEY="sb_publishable_03adw4CdXbkDmuLibVu_Zg_OIWne7gU";
-
-/* ---------- resource catalog, loaded from Supabase with a baked-in offline fallback ---------- */
-async function loadCatalog(){
-  try{
-    const mod=await import("https://esm.sh/@supabase/supabase-js@2");
-    const pub=mod.createClient(DEFAULT_CLOUD_URL,DEFAULT_CLOUD_KEY);
-    const [catsR,trackR,resR]=await Promise.all([
-      pub.from("categories").select("*").order("id"),
-      pub.from("tracks").select("*").order("n"),
-      pub.from("resources").select("*").order("track_id").order("level").order("position")
-    ]);
-    if(catsR.error)throw catsR.error;
-    if(trackR.error)throw trackR.error;
-    if(resR.error)throw resR.error;
-    if(!catsR.data.length||!trackR.data.length)throw new Error("catalog tables are empty");
-    const cats=catsR.data.map(c=>({name:c.name,note:c.note,accent:c.accent,line:c.line,text:c.text_color}));
-    const catIndexById={};catsR.data.forEach((c,i)=>{catIndexById[c.id]=i;});
-    const trackById={};
-    const seed=trackR.data.map(t=>{
-      const tr={name:t.name,cat:catIndexById[t.category_id],L:[[],[],[]]};
-      trackById[t.id]=tr;return tr;
-    });
-    resR.data.forEach(r=>{
-      const tr=trackById[r.track_id];
-      if(tr&&tr.L[r.level])tr.L[r.level].push([r.title,r.url,r.type]);
-    });
-    return {CATS:cats,SEED:seed};
-  }catch(e){
-    console.warn("Catalog fetch failed, using offline copy:",e.message||e);
-    return null;
-  }
-}
-let state={added:[],marks:{}};
-let filters={q:"",cat:"",st:""};
-let editingId=null;
-let allowedTrackIds=null;
-async function allowedTrackIdsIfAny(email){
-  if(!email)return null;
-  try{
-    const r=await Cloud.sb.from("access_grants").select("track_id").eq("email",email);
-    if(r.error||!r.data||!r.data.length)return null;
-    return new Set(r.data.map(row=>row.track_id));
-  }catch(e){console.warn("Access grants check failed:",e.message||e);return null;}
-}
-const $=id=>document.getElementById(id);
-const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(t._x);t._x=setTimeout(()=>t.classList.remove("show"),2600);}
-
-/* ---------- local storage layer ---------- */
-const Store={
-  mode:"memory",
-  detect(){
-    if(window.storage&&typeof window.storage.set==="function"){this.mode="claude";return;}
-    try{localStorage.setItem("__t","1");localStorage.removeItem("__t");this.mode="local";}catch(e){this.mode="memory";}
-  },
-  label(){return {claude:"Claude storage",local:"this browser",memory:"memory only — nothing persists"}[this.mode];},
-  async load(){
-    try{
-      if(this.mode==="claude"){const r=await window.storage.get(KEY);return r&&r.value?JSON.parse(r.value):null;}
-      if(this.mode==="local"){const v=localStorage.getItem(KEY);return v?JSON.parse(v):null;}
-    }catch(e){}
-    return null;
-  },
-  async save(d){
-    const s=JSON.stringify(d);
-    try{
-      if(this.mode==="claude"){return !!(await window.storage.set(KEY,s));}
-      if(this.mode==="local"){localStorage.setItem(KEY,s);return true;}
-    }catch(e){return false;}
-    return false;
-  }
-};
-
-/* ---------- optional Supabase sync ----------
-   Keyed by plain email, no Supabase Auth account involved: whoever enters a
-   given email on this dialog reads and writes that email's row. There is no
-   password and no verification step -- deliberately, by request, for a
-   personal low-stakes reading-list app. Do not reuse this pattern for
-   anything where that tradeoff wouldn't be fine. ---------- */
-const Cloud={
-  cfg:null, sb:null, user:null, ready:false,
-  readCfg(){try{return JSON.parse(localStorage.getItem(CFGKEY)||"null");}catch(e){return null;}},
-  writeCfg(c){try{localStorage.setItem(CFGKEY,JSON.stringify(c));}catch(e){}},
-  async init(){
-    this.cfg=this.readCfg();
-    if(!this.cfg||!this.cfg.url||!this.cfg.key)return false;
-    try{
-      const mod=await import("https://esm.sh/@supabase/supabase-js@2");
-      this.sb=mod.createClient(this.cfg.url,this.cfg.key);
-      this.user=this.cfg.email?{email:this.cfg.email}:null;
-      this.ready=true;
-      return true;
-    }catch(e){this.err=e.message||String(e);return false;}
-  },
-  connect(email){
-    this.user={email:email};
-    this.writeCfg(Object.assign({},this.cfg,{email:email}));
-  },
-  disconnect(){
-    this.user=null;
-    this.writeCfg(Object.assign({},this.cfg,{email:""}));
-  },
-  async pull(){
-    const r=await this.sb.from("library_state").select("state").eq("email",this.user.email).maybeSingle();
-    if(r.error)throw r.error;
-    return r.data?r.data.state:null;
-  },
-  async push(s){
-    const r=await this.sb.from("library_state").upsert({email:this.user.email,state:s,updated_at:new Date().toISOString()});
-    if(r.error)throw r.error;
-  },
-  status(){
-    if(!this.cfg||!this.cfg.url)return "Not connected. Data is saved locally only.";
-    if(this.err)return "Could not reach Supabase: "+this.err;
-    if(!this.user)return "Connected to the project. Enter your email and press Connect.";
-    return "Connected as "+this.user.email+". Changes sync automatically.";
-  }
-};
-
-let saveTimer;
-function save(){
-  clearTimeout(saveTimer);
-  saveTimer=setTimeout(async()=>{
-    const ok=await Store.save(state);
-    if(!ok&&Store.mode!=="memory")toast("Local save failed — use Backup");
-    if(Cloud.ready&&Cloud.user){
-      try{await Cloud.push(state);}catch(e){toast("Cloud push failed: "+(e.message||e));}
-    }
-  },400);
-}
-
-/* ---------- data ---------- */
-function allItems(){
-  const out=[];
-  SEED.forEach((sk,si)=>{
-    if(allowedTrackIds&&!allowedTrackIds.has(si))return;
-    sk.L.forEach((lv,li)=>lv.forEach((r,ri)=>{
-      const id="s"+si+"-"+li+"-"+ri;
-      const base={id:id,skill:sk.name,cat:sk.cat,level:li,title:r[0],url:r[1],type:r[2],mine:false};
-      const ov=(state.marks[id]||{}).edit;
-      out.push(ov?Object.assign({},base,ov):base);
-    }));
-  });
-  state.added.forEach(a=>{
-    if(allowedTrackIds){
-      const si=SEED.findIndex(s=>s.name===a.skill);
-      if(si>=0&&!allowedTrackIds.has(si))return;
-    }
-    out.push(Object.assign({},a,{mine:true}));
-  });
-  return out;
-}
-function passes(it){
-  const m=state.marks[it.id]||{};
-  if(filters.cat!==""&&String(it.cat)!==filters.cat)return false;
-  if(filters.st==="done"&&!m.done)return false;
-  if(filters.st==="todo"&&m.done)return false;
-  if(filters.st==="star"&&!m.star)return false;
-  if(filters.st==="mine"&&!it.mine)return false;
-  if(filters.q&&!((it.title+" "+it.skill+" "+(m.note||"")).toLowerCase().includes(filters.q.toLowerCase())))return false;
-  return true;
-}
-function itemHtml(it){
-  const m=state.marks[it.id]||{};
-  const edited=!it.mine&&m.edit;
-  return '<div class="item '+(m.done?"done":"")+'">'
-    + '<div class="box '+(m.done?"on":"")+'" data-done="'+it.id+'"></div><div class="meta">'
-    + (it.url?'<a href="'+esc(it.url)+'" target="_blank" rel="noopener">'+esc(it.title)+'</a>'
-             :'<span class="t">'+esc(it.title)+'</span>')
-    + '<div class="tags"><span class="tag">'+esc(it.type)+'</span>'
-      + (it.mine?'<span class="tag mine">yours</span>':'')
-      + (edited?'<span class="tag mine">edited</span>':'')
-      + '</div>'
-    + (m.note?'<div class="note">'+esc(m.note)+'</div>':'')
-    + '</div><button class="star '+(m.star?"on":"")+'" data-star="'+it.id+'">&#9733;</button>'
-    + '<button class="ghost" data-edit="'+it.id+'" title="Edit">&#9998;</button>'
-    + (it.mine?'<button class="ghost" data-del="'+it.id+'" title="Delete">&times;</button>'
-              :(edited?'<button class="ghost" data-reset="'+it.id+'" title="Reset to original">&#8635;</button>':''))
-    + '</div>';
-}
-
-function render(){
-  const items=allItems(), shown=items.filter(passes);
-  const doneN=items.filter(i=>(state.marks[i.id]||{}).done).length;
-  $("sDone").textContent=doneN;$("sTotal").textContent=items.length;
-  $("sBar").style.width=(items.length?doneN/items.length*100:0)+"%";
-  $("sMine").textContent=items.filter(i=>i.mine).length;
-  $("sStar").textContent=items.filter(i=>(state.marks[i.id]||{}).star).length;
-  $("hDone").textContent=doneN;$("hMine").textContent=items.filter(i=>i.mine).length;$("hStar").textContent=$("sStar").textContent;
-
-  const order=SEED.map(s=>s.name);
-  state.added.forEach(a=>{if(order.indexOf(a.skill)<0)order.push(a.skill);});
-
-  let html="";
-  CATS.forEach((cat,ci)=>{
-    const skills=order.filter(n=>{
-      const sk=SEED.find(s=>s.name===n);
-      const c=sk?sk.cat:((state.added.find(a=>a.skill===n)||{}).cat||0);
-      return c===ci&&shown.some(i=>i.skill===n);
-    });
-    if(!skills.length)return;
-    html+='<section style="--accent:'+cat.accent+';--accent-line:'+cat.line+';--accent-text:'+cat.text+'">'
-        + '<div class="cat"><b>'+cat.name+'</b><i>'+cat.note+'</i><span class="rule"></span></div>';
-    skills.forEach(skName=>{
-      const all=items.filter(i=>i.skill===skName);
-      const mine=shown.filter(i=>i.skill===skName);
-      const dN=all.filter(i=>(state.marks[i.id]||{}).done).length;
-      const pct=all.length?dN/all.length*100:0;
-      const n=SEED.findIndex(s=>s.name===skName)+1;
-      html+='<div class="row"><div class="label">'
-          + '<div class="chip">'+(n||"+")+'</div>'
-          + '<h3>'+esc(skName)+'</h3>'
-          + '<p>'+esc(SUBS[skName]||"your own track")+'</p>'
-          + '<div class="mini"><i style="width:'+pct+'%"></i></div>'
-          + '<span class="n">'+dN+' of '+all.length+' done</span>'
-          + '</div>';
-      [0,1,2].forEach(li=>{
-        const l=mine.filter(i=>i.level===li);
-        html+='<div class="card" style="--i:'+li+'">'
-            + '<div class="bars">'+[0,1,2].map(k=>'<i class="'+(k<=li?"on":"")+'"></i>').join("")+'</div>'
-            + (l.length?l.map(itemHtml).join(""):'<div class="none">Nothing here matches the filter.</div>')
-            + '</div>';
-      });
-      html+='</div>';
-    });
-    html+='</section>';
-  });
-  $("app").innerHTML=html||'<div class="none" style="padding:40px;text-align:center">Nothing matches those filters.</div>';
-  wire();
-}
-
-function wire(){
-  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target);}}),{threshold:.12,rootMargin:"0px 0px -50px 0px"});
-  document.querySelectorAll(".row").forEach(r=>io.observe(r));
-  if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
-  document.querySelectorAll(".card").forEach(card=>{
-    card.addEventListener("pointermove",e=>{
-      if(e.target.closest(".item"))return;
-      const r=card.getBoundingClientRect();
-      const px=(e.clientX-r.left)/r.width, py=(e.clientY-r.top)/r.height;
-      card.style.setProperty("--mx",px*100+"%");card.style.setProperty("--my",py*100+"%");
-      card.style.transform="translateY(-4px) rotateX("+((0.5-py)*4)+"deg) rotateY("+((px-0.5)*5)+"deg)";
-    });
-    card.addEventListener("pointerleave",()=>{card.style.transform="";});
-  });
-}
-
-/* ---------- interactions ---------- */
-$("app").addEventListener("click",e=>{
-  const t=e.target;
-  if(t.dataset.done){const m=state.marks[t.dataset.done]||{};m.done=!m.done;state.marks[t.dataset.done]=m;save();render();return;}
-  if(t.dataset.star){const m=state.marks[t.dataset.star]||{};m.star=!m.star;state.marks[t.dataset.star]=m;save();render();return;}
-  if(t.dataset.del){state.added=state.added.filter(a=>a.id!==t.dataset.del);delete state.marks[t.dataset.del];save();render();toast("Removed");return;}
-  if(t.dataset.edit){const it=allItems().find(i=>i.id===t.dataset.edit);if(it)openAddBoxForEdit(it);return;}
-  if(t.dataset.reset){const m=state.marks[t.dataset.reset]||{};delete m.edit;state.marks[t.dataset.reset]=m;save();render();toast("Reset to original");}
-});
-$("q").addEventListener("input",e=>{filters.q=e.target.value;render();});
-$("fCat").addEventListener("change",e=>{filters.cat=e.target.value;render();});
-$("fState").addEventListener("click",e=>{if(e.target.dataset.s===undefined)return;
-  Array.prototype.forEach.call($("fState").children,b=>b.classList.remove("on"));
-  e.target.classList.add("on");filters.st=e.target.dataset.s;render();});
-
-function closeAddBox(){
-  $("addbox").classList.remove("open");
-  ["aTitle","aUrl","aNote"].forEach(i=>$(i).value="");
-  editingId=null;
-  $("aSave").textContent="Save";
-}
-function openAddBoxForEdit(it){
-  $("aTitle").value=it.title;
-  $("aUrl").value=it.url||"";
-  $("aSkill").value=it.skill;
-  $("aLevel").value=String(it.level);
-  $("aType").value=it.type;
-  $("aNote").value=(state.marks[it.id]||{}).note||"";
-  editingId=it.id;
-  $("aSave").textContent="Update";
-  $("addbox").classList.add("open");
-  $("aTitle").focus();
-}
-$("btnAdd").addEventListener("click",()=>{
-  if($("addbox").classList.contains("open")){closeAddBox();return;}
-  editingId=null;$("aSave").textContent="Save";
-  $("addbox").classList.add("open");$("aTitle").focus();
-});
-$("aCancel").addEventListener("click",closeAddBox);
-$("aSave").addEventListener("click",()=>{
-  const title=$("aTitle").value.trim();
-  if(!title){toast("A title is needed");return;}
-  let url=$("aUrl").value.trim();
-  if(url&&!/^https?:\/\//i.test(url))url="https://"+url;
-  const skill=$("aSkill").value, sk=SEED.find(s=>s.name===skill)||{cat:0};
-  const note=$("aNote").value.trim();
-
-  if(editingId){
-    const addedItem=state.added.find(a=>a.id===editingId);
-    const level=Number($("aLevel").value), type=$("aType").value;
-    if(addedItem){
-      addedItem.title=title;addedItem.url=url||null;addedItem.skill=skill;addedItem.cat=sk.cat;
-      addedItem.level=level;addedItem.type=type;
-      const m=state.marks[editingId]||{};
-      if(note)m.note=note;else delete m.note;
-      state.marks[editingId]=m;
-    }else{
-      const m=state.marks[editingId]||{};
-      m.edit={title:title,url:url||null,skill:skill,cat:sk.cat,level:level,type:type};
-      if(note)m.note=note;else delete m.note;
-      state.marks[editingId]=m;
-    }
-    closeAddBox();
-    save();render();toast("Updated");
-    return;
-  }
-
-  const it={id:"u"+Date.now(),title:title,url:url||null,skill:skill,cat:sk.cat,
-    level:Number($("aLevel").value),type:$("aType").value};
-  state.added.push(it);
-  if(note)state.marks[it.id]={note:note};
-  ["aTitle","aUrl","aNote"].forEach(i=>$(i).value="");
-  save();render();toast("Added to "+skill);
-});
-
-$("btnBackup").addEventListener("click",()=>{
-  const blob=new Blob([JSON.stringify({v:1,saved:new Date().toISOString(),state:state},null,2)],{type:"application/json"});
-  const a=document.createElement("a");
-  a.href=URL.createObjectURL(blob);
-  a.download="kms-library-"+new Date().toISOString().slice(0,10)+".json";
-  a.click();URL.revokeObjectURL(a.href);toast("Backup downloaded");
-});
-$("btnRestore").addEventListener("click",()=>$("fileIn").click());
-$("fileIn").addEventListener("change",e=>{
-  const f=e.target.files[0];if(!f)return;
-  const r=new FileReader();
-  r.onload=()=>{
-    try{
-      const p=JSON.parse(r.result), s=p.state||p;
-      if(!s||typeof s!=="object")throw 0;
-      state={added:s.added||[],marks:s.marks||{}};
-      save();render();toast("Restored");
-    }catch(err){toast("That file could not be read");}
-  };
-  r.readAsText(f);e.target.value="";
-});
-
-$("btnMd").addEventListener("click",()=>{
-  let md="# Skill resource library\n";
-  const items=allItems(), order=SEED.map(s=>s.name);
-  state.added.forEach(a=>{if(order.indexOf(a.skill)<0)order.push(a.skill);});
-  order.forEach(sk=>{
-    const mine=items.filter(i=>i.skill===sk);if(!mine.length)return;
-    md+="\n## "+sk+"\n";
-    [0,1,2].forEach(li=>{
-      const l=mine.filter(i=>i.level===li);if(!l.length)return;
-      md+="\n### "+LEVELS[li].toLowerCase()+"\n";
-      l.forEach(it=>{const m=state.marks[it.id]||{};
-        md+="- ["+(m.done?"x":" ")+"] "+(m.star?"* ":"")+it.title+(it.url?" — "+it.url:"")+(m.note?"  \n      "+m.note:"")+"\n";});
-    });
-  });
-  $("mdText").value=md;$("dlgMd").showModal();
-});
-$("mdClose").addEventListener("click",()=>$("dlgMd").close());
-$("btnReset").addEventListener("click",()=>{
-  if(!confirm("Clear all ticks, stars, notes and your own resources? Back up first if unsure."))return;
-  state={added:[],marks:{}};save();render();toast("Reset");
-});
-
-/* ---------- cloud dialog ---------- */
-function refreshCloudUi(){
-  $("cloudStatus").textContent=Cloud.status();
-  const led=$("led");
-  led.classList.remove("warn","cloud");
-  if(Cloud.ready&&Cloud.user){led.classList.add("cloud");$("whereTxt").textContent="Synced · "+Cloud.user.email;}
-  else{
-    if(Store.mode==="memory")led.classList.add("warn");
-    $("whereTxt").textContent="Saving to "+Store.label();
-  }
-}
-$("btnCloud").addEventListener("click",()=>{
-  const c=Cloud.cfg||{};
-  $("cUrl").value=c.url||DEFAULT_CLOUD_URL;$("cKey").value=c.key||DEFAULT_CLOUD_KEY;$("cEmail").value=c.email||"";
-  refreshCloudUi();$("dlgCloud").showModal();
-});
-$("cClose").addEventListener("click",()=>$("dlgCloud").close());
-$("cConnect").addEventListener("click",async()=>{
-  const url=$("cUrl").value.trim(), key=$("cKey").value.trim(), email=$("cEmail").value.trim();
-  if(!url||!key||!email){toast("Project URL, anon key and email are all needed");return;}
-  Cloud.writeCfg({url:url,key:key,email:email});
-  Cloud.err=null;
-  $("cloudStatus").textContent="Connecting…";
-  const ok=await Cloud.init();
-  if(!ok){refreshCloudUi();return;}
-  Cloud.connect(email);
-  try{
-    const remote=await Cloud.pull();
-    if(remote){state={added:remote.added||[],marks:remote.marks||{}};await Store.save(state);}
-    else await Cloud.push(state);
-    allowedTrackIds=await allowedTrackIdsIfAny(email);
-    populateSkillDropdown();
-    render();
-    refreshCloudUi();
-  }catch(e){$("cloudStatus").textContent="Connected, but sync failed: "+(e.message||e);}
-});
-$("cPull").addEventListener("click",async()=>{
-  if(!(Cloud.ready&&Cloud.user)){toast("Connect first");return;}
-  try{
-    const s=await Cloud.pull();
-    if(!s){toast("Nothing stored in the cloud yet");return;}
-    state={added:s.added||[],marks:s.marks||{}};
-    await Store.save(state);render();toast("Pulled from cloud");
-  }catch(e){toast("Pull failed: "+(e.message||e));}
-});
-$("cPush").addEventListener("click",async()=>{
-  if(!(Cloud.ready&&Cloud.user)){toast("Connect first");return;}
-  try{await Cloud.push(state);toast("Pushed to cloud");}catch(e){toast("Push failed: "+(e.message||e));}
-});
-$("cSignout").addEventListener("click",async()=>{
-  Cloud.disconnect();
-  state={added:[],marks:{}};
-  await Store.save(state);
-  allowedTrackIds=null;
-  populateSkillDropdown();render();refreshCloudUi();toast("Disconnected");
-});
-
-/* ---------- boot ---------- */
-Store.detect();
-$("whereTxt").textContent="Saving to "+Store.label();
-if(Store.mode==="memory")$("led").classList.add("warn");
-
-function populateSkillDropdown(){
-  const names=SEED.filter((s,si)=>!allowedTrackIds||allowedTrackIds.has(si)).map(s=>s.name);
-  $("skillList").innerHTML=names.map(n=>'<option>'+esc(n)+'</option>').join("");
-}
-populateSkillDropdown();
-
-(async function(){
-  const local=await Store.load();
-  if(local)state={added:local.added||[],marks:local.marks||{}};
-  render();
-
-  loadCatalog().then(remote=>{
-    if(!remote)return;
-    CATS=remote.CATS;SEED=remote.SEED;
-    populateSkillDropdown();
-    render();
-  });
-
-  const ok=await Cloud.init();
-  if(ok&&Cloud.user){
-    try{
-      const remote=await Cloud.pull();
-      if(remote){state={added:remote.added||[],marks:remote.marks||{}};await Store.save(state);}
-      else await Cloud.push(state);
-      allowedTrackIds=await allowedTrackIdsIfAny(Cloud.user.email);
-      populateSkillDropdown();
-      render();
-    }catch(e){toast("Cloud read failed: "+(e.message||e));}
-  }
-  refreshCloudUi();
-})();
-</script>
+<script defer src="vendor/supabase-2.116.0.js" integrity="sha384-iLddHTLokph6Omwoyid4XKxHaWa6w41BnoEj0q5oOrzmYPpHIKt1wyjReA7s//pP"></script>
+<script type="module" src="js/library.js"></script>
 </body>
 </html>

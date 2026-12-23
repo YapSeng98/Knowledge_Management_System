@@ -9,20 +9,22 @@ https://yapseng98.github.io/Knowledge_Management_System/:
 - **Library** (`library.html`): free resources for each track and level, chosen to
   need no account or login where possible.
 
-Both pages paint at once from a copy of the catalog kept in the page, then load the
-live catalog from Supabase. The catalog is read-only for everyone.
+Both pages paint at once from the catalog built into the page, then check the live catalog in
+Knowledge's own database (Cloudflare). The catalog is read-only for everyone.
 
 ## Your progress
 
-Ticks, stars, notes and your own resources are saved under the email you type in.
-**There is no password:** anyone who knows or guesses an email can read and change
-that email's progress (migration 004 allows it on purpose). Don't keep anything
-private there. A real sign-in is the recommended next step (see the team's
-DIRECTION.md).
+Ticks, stars, notes and your own resources are saved on this device first, so the pages work
+offline. Sign in with your **Planner username and password** (the same account as the Planner; one
+sign-in) and they are kept in Knowledge's own database, where only your account can read or change
+them, and your other devices see them. Changes made offline send when Knowledge is back.
+
+**Sign out of Knowledge** keeps everything on this device and leaves the Planner signed in. The first
+time you sign in on a device, your old progress from this browser moves over once; Knowledge shows the
+counts before and after, and keeps the old copy in the browser (Download old copy).
 
 ## For developers
 
-`CLAUDE.md` explains the catalog, the two copies that must match, the migrations in
-`supabase/` (run by hand, in order, in the Supabase SQL Editor) and how sources are
-checked. To try it locally: `python3 -m http.server 8765`, then open
-`http://localhost:8765/`.
+`CLAUDE.md` explains the catalog file and its keys, the Worker and the sign-in rules, the tests and
+how sources are checked. To look at the pages locally (signed out): `python3 -m http.server 8765`, then
+open `http://localhost:8765/`.

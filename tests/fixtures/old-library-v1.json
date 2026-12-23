@@ -1,0 +1,47 @@
+{
+  "typical": {
+    "added": [
+      { "id": "u1726300000000", "title": "Kubernetes basics course", "url": "https://kubernetes.io/docs/tutorials/kubernetes-basics/", "skill": "Cloud and DevOps", "cat": 0, "level": 0, "type": "course" }
+    ],
+    "marks": {
+      "s2-0-0": { "done": true, "star": true },
+      "s2-0-1": { "done": true, "note": "Chapters 1-4 done" },
+      "s5-1-2": { "star": true },
+      "s12-0-2": { "note": "Re-read the risk part" },
+      "s0-0-2": { "edit": { "title": "ServiceNow docs (Washington)", "url": "https://docs.servicenow.com", "skill": "ServiceNow", "cat": 0, "level": 0, "type": "doc" } },
+      "u1726300000000": { "done": true }
+    }
+  },
+  "heavy": {
+    "added": [
+      { "id": "u1726300000001", "title": "My SQL notes", "url": null, "skill": "SQL and data", "cat": 1, "level": 1, "type": "practice" },
+      { "id": "u1726300000002", "title": "Own track item", "url": "https://example.org/learn", "skill": "Rust", "cat": 0, "level": 2, "type": "book" },
+      { "id": "u1726300000003", "title": "Options primer", "url": "https://www.optionseducation.org", "skill": "Trading", "cat": 4, "level": 0, "type": "site" }
+    ],
+    "marks": {
+      "s0-0-0": { "done": true }, "s0-0-1": { "done": true }, "s0-1-0": { "done": true, "star": true },
+      "s1-0-0": { "done": true, "note": "Line one\nLine two" }, "s1-1-1": { "star": true },
+      "s3-2-0": { "edit": { "title": "Moved to Working", "url": "https://dotnet.microsoft.com/learn", "skill": ".NET and C#", "cat": 0, "level": 1, "type": "course" }, "done": true },
+      "s6-0-0": { "done": true }, "s6-0-1": { "done": true }, "s6-0-2": { "done": true },
+      "s11-0-2": { "done": true, "note": "Practising on my own documents" },
+      "s12-1-2": { "star": true, "note": "Position sizing" },
+      "s13-2-4": { "done": true, "star": true, "note": "Risk management, chapter 3" },
+      "s9-1-0": { "edit": { "title": "PMBOK summary", "url": "https://www.pmi.org/standards/pmbok", "skill": "Project management", "cat": 2, "level": 1, "type": "doc" } },
+      "u1726300000001": { "note": "Window functions next", "star": true },
+      "u1726300000003": { "done": true }
+    }
+  },
+  "edge": {
+    "added": [
+      { "id": "u1726300000009", "title": "No link here", "url": null, "skill": "AI", "cat": 3, "level": 0, "type": "practice" }
+    ],
+    "marks": {
+      "s4-0-0": { "done": false, "star": false },
+      "s4-0-1": {},
+      "s99-0-0": { "done": true },
+      "u1726300000008": { "done": true, "note": "mark of an own resource that was deleted" },
+      "s10-2-2": { "done": true },
+      "u1726300000009": { "star": true }
+    }
+  }
+}

@@ -1,59 +1,53 @@
 # Knowledge Management System
 
-A static two-page site: `index.html` (Roadmap) and `library.html` (Library), both reading
-the same catalog from Supabase with a baked-in offline fallback.
+A static two-page site on GitHub Pages: `index.html` (Roadmap) and `library.html` (Library). Since v2
+phase P0 (2026-12-23) the catalog and the owner's progress live in Knowledge's own database
+(Cloudflare D1 `knowledge`), reached only through one Worker. The old Supabase project is retired.
 
-## Architecture
+## Architecture (v2, P0)
 
-- Each HTML file hardcodes a full copy of the catalog as JS fallback arrays:
-  `CATS_FALLBACK` in index.html, `SEED_FALLBACK` in library.html. On load, the page paints
-  instantly from the fallback, then fetches live data from Supabase and calls `refreshView()`
-  to swap it in.
-- **The two fallback arrays must always be kept in exact sync** (same resources, same URLs,
-  same order) — they are two independent hand-maintained copies of the same data, and nothing
-  enforces that automatically. After editing either file, cross-check with a script that
-  extracts both arrays (see "Verifying a change" below) and diffs them; do not eyeball it.
-- Supabase project: `jhhzdnyjusufyhevczcr`. Anon/publishable key
-  `sb_publishable_03adw4CdXbkDmuLibVu_Zg_OIWne7gU` is public and safe to embed client-side —
-  RLS restricts the anon role to SELECT-only on catalog tables (`categories`, `tracks`,
-  `resources`, `level_topics`). There is no client-side write path for the catalog.
+- **Files the pages load:** `vendor/supabase-2.116.0.js` (the Planner's client, pinned and vendored,
+  sha256 84ee9bf45695c1dd3ba1595b6bcfb0f09672434631351ffc8ebe9140545d5ff6, loaded with an integrity
+  hash), `js/config.js`, `js/catalog.js`, `js/catalog-view.js`, `js/api.js`, `js/auth.js`, `js/store.js`,
+  `js/migrate-v1.js`, `js/app.js`, and `js/library.js` or `js/roadmap.js`; plus `favicon.svg` and the
+  Google Fonts stylesheet. No other outside script. Each page has a CSP meta (`script-src 'self'`).
+  All of these must be in git before a push.
+- **Catalog:** `js/catalog.js` is generated (`node tools/gen-catalog.mjs --write`) and equals
+  `GET /v1/catalog`. The page paints from it at once, then checks the live catalog. There are no
+  hand-kept copies any more. **A catalog change is a new numbered D1 paste first (the Architect),
+  then catalog.js is regenerated.** Never edit catalog.js by hand.
+- **Keys:** every resource and topic has a frozen key (`s<track>-<level>-<pos>`, `t…`), set on
+  2026-12-23. A key never changes and is never reused. A removed row stays with `retired = 1`. New rows
+  get `r<track>.<yyyymmdd>.<n>` / `t<track>.<yyyymmdd>.<n>`, never positional keys. A replaced resource
+  gets a new key. Progress rows are `res:<key>`, `own:<id>`, `cfg:<name>` (design §4).
+- **Worker** `https://lively-cloud-d5df.yapharden13.workers.dev` (code and contract:
+  `.claude/team/review/kms-api/worker.js`, outside git; D1 binding `KMS_DB`; settings `SUPABASE_URL`,
+  `SUPABASE_KEY`, `ALLOW_USERS`). Public: `/v1/health`, `/v1/catalog`. Owner only: `/v1/me`,
+  `/v1/items`, `/v1/plans`. Worker or D1 changes go through the Architect and the owner's OK.
+- **Sign-in = the Planner's** (one sign-in): the page reuses the Planner session saved on this website
+  (`sb-rleqtargnhpsojfpegtf-auth-token`) or signs in with the Planner username + password
+  (`<username>@planner-account.com`). **Never call the Planner client's `signOut`** (any scope): it
+  would sign the Planner and the Daily Brief out on this browser. "Sign out of Knowledge" only sets
+  `kms2:signed-out`. The guard test G1 fails if `signOut` appears in our code.
+- **Progress on the device first:** IndexedDB `kms-v2` (rows + "waiting to send"), synced with
+  `PUT /v1/items` (rev-checked; a stale write is refused and merged per field group by edit time in
+  `data.ft`) and `GET /v1/items?since`. Offline works; nothing is ever wiped on sign-out.
+  Edit times use the Worker's clock (offset from `/v1/me` `server_time`, kept in meta `clock`) and are
+  capped at +2 minutes; `ft` and `del` are reserved data field names. Sends are batched by UTF-8 bytes
+  (a 413 halves the batch). Tabs share the store: a row saved later (higher `lv`) is never overwritten.
+- **The one-time move:** the old `kms-library-v1` is copied once to `kms2:backup-v1` (save-once, never
+  overwritten) and never deleted; its values are cleaned to the Worker's rules and fill gaps (never
+  overwrite) in Knowledge; the counts before and after are shown in words once
+  (`kms2:imported-v1`, `cfg:import.<device>`). The old `kms-cloud-cfg` is removed on first load.
+- **Retired:** the Supabase project `jhhzdnyjusufyhevczcr` (paused; its old email-keyed tables were
+  open). If it is ever restored, run `.claude/team/review/kms-signin/kms-project-lockdown-ONLY-IF-RESTORED.sql`
+  first. `supabase/` migrations 001–018 are history only.
 
-## Supabase migrations
+## Catalog ids: `tracks.id` is NOT the display number
 
-- All schema/data changes live as sequential `.sql` files in `supabase/`, each one a
-  standalone migration. **Nothing runs them automatically** — the user pastes each file into
-  Supabase's web SQL editor and clicks Run, by hand, every time. Never assume a migration you
-  wrote has been applied; confirm with the user, and independently verify via the REST API
-  before building the next migration on top of it (see below).
-- Generate migrations programmatically from the actual HTML source (parse the real
-  `CATS_FALLBACK`/`SEED_FALLBACK` arrays out of the file text), not by hand-transcribing —
-  this is what makes the cross-file-sync check meaningful.
-
-### `track_id` is NOT the frontend's display number — this caused real bugs
-
-The `tracks` table has two different id-like fields:
-- `tracks.id` — the real primary key, 0-indexed in insertion order (e.g. Trading = 12,
-  Finance = 13). This is what `resources.track_id` must reference.
-- `tracks.n` — the display/roadmap number shown in the UI and used as `n:` in
-  `CATS_FALLBACK` (e.g. Trading = 13, Finance = 14, both 1-indexed).
-
-These are offset by one and easy to conflate. Writing a migration using `n` instead of the
-real `tracks.id` either targets a track_id that doesn't exist (silently orphaning the rows —
-they never join to anything) or silently targets the *wrong* track. Before writing any new
-migration that touches `resources` or `level_topics`, query the live `tracks` table
-(`select id, n, name from tracks order by id`) and confirm the real id — don't infer it from
-`n` or from an older migration's ids without checking.
-
-### id encoding
-
-`resources.id` = `"s" + track_id + "-" + level + "-" + position` (e.g. `s12-0-0`).
-`level_topics.id` = `"t" + track_id + "-" + level + "-" + position`. `track_id` here is the
-real `tracks.id` (see above), not `n`. `position` should stay contiguous (0, 1, 2, ...) within
-each `(track_id, level)` — when removing a row from the middle, shift the surviving rows up
-via `UPDATE` rather than leaving a gap, so the live DB's position ordering matches the
-fallback arrays' array order exactly (a gap doesn't break rendering, since sort-by-position
-still comes out in the same relative order, but it does make the DB and the HTML fallbacks
-inconsistent, which defeats the whole point of cross-checking them).
+`tracks.id` (0-based, Trading = 12, Finance = 13) is what resources and keys use; `tracks.n` is the
+number shown (Trading = 13, Finance = 14). Keys were frozen from `tracks.id`, so `s12-0-0` is Trading.
+Check the live catalog (`GET /v1/catalog`) before writing any new paste.
 
 ## Verifying a "free" source before adding it
 
@@ -84,14 +78,28 @@ Also avoid country/jurisdiction-specific sources (e.g. a single nation's securit
 or government financial-literacy site) for tracks meant to be globally applicable — this was
 an explicit, separate correction from the sourcing-quality one above.
 
+## Verifying a change
+
+```bash
+node tests/guards.test.mjs     # rules: no signOut, no outside script, CSP, no old sync code, no wipe
+node tests/unit.test.mjs       # catalog = D1 paste = old pages' slots; the move (S5, S9); store + sync on the real worker.js
+node tests/e2e.mjs             # the real pages in Chromium and WebKit (1366, 390, 360), backend answered in the test
+node tools/gen-catalog.mjs     # js/catalog.js still equals the D1 paste
+node tests/live-readonly.mjs   # read-only GETs of the live /v1/health and /v1/catalog
+```
+
+The unit and e2e tests need the Architect's `.claude/team/review/kms-api/` folder (or `KMS_API_DIR`) and
+Playwright (`KMS_PLAYWRIGHT=<playwright package folder>`). They use made-up accounts only and never
+sign in to a real account. Fail-before logs go in `qa/fail-before/<topic>/` (kept out of git).
+
+The link check is now part of `tests/unit.test.mjs` (C3): catalog.js has 130 links in the same order
+as the old two copies (132 resources; `s11-0-2` and `s11-1-2` have no link).
+
 ## Local testing
 
-`python3 -m http.server 8765` from the repo root, then open `index.html`/`library.html` via
-Chrome automation. Because the page fetches live Supabase data asynchronously and it can
-arrive *after* a manual test tweak, force the fallback to display with
-`refreshView(CATS_FALLBACK)` (index.html) in the console — but be aware a live fetch
-completing afterward will silently overwrite it again, so re-check counts after any wait
-rather than trusting a single snapshot.
+`python3 -m http.server 8765` shows the pages signed out (catalog and this device's progress). Sign-in
+and sync only work at the real address (the Worker allows only https://yapseng98.github.io); for that,
+use `tests/e2e.mjs`, which serves the page at its real address inside the test browser.
 
 ## Tracks reference (Trading & Finance, category "Money and markets")
 

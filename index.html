@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://lively-cloud-d5df.yapharden13.workers.dev https://rleqtargnhpsojfpegtf.supabase.co wss://rleqtargnhpsojfpegtf.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Fourteen roadmaps — beginner to expert</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -247,6 +249,17 @@ footer{margin-top:70px;padding-top:26px;border-top:1px solid var(--line);
   .grid5{grid-template-columns:1fr 1fr;}
   .tinner{flex-wrap:wrap;height:auto;gap:10px;padding-top:12px;padding-bottom:12px;}
 }
+/* sync banner (Knowledge v2): only when something needs saying */
+.syncbar{position:relative;z-index:30;display:flex;align-items:center;gap:12px;justify-content:center;flex-wrap:wrap;
+  padding:9px 18px;font-size:12.5px;color:#F0C169;background:rgba(217,160,54,0.10);border-bottom:1px solid rgba(217,160,54,0.28);
+  backdrop-filter:blur(10px);text-align:center;}
+.syncbar[hidden]{display:none;}
+.syncbar button{font-size:12px;padding:4px 10px;color:#F0C169;border-color:rgba(217,160,54,0.35);background:none;}
+dialog form{margin:0;}
+dialog .err{font-size:12.5px;color:#F09166;min-height:1em;margin:2px 0 0;}
+dialog .small{font-size:12px;color:var(--ink-3);}
+dialog .status{white-space:normal;}
+.catver{display:block;margin-top:6px;font-size:11.5px;color:var(--ink-3);}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}.card{opacity:1!important;}}
 </style>
 </head>
@@ -259,19 +272,41 @@ footer{margin-top:70px;padding-top:26px;border-top:1px solid var(--line);
     <a class="on" href="./index.html">Roadmap</a>
     <a class="" href="./library.html">Library</a>
   </nav>
-  <div class="status" id="statusText">12 tracks &middot; 108 free sources</div>
-  <button class="who" id="whoBtn">Log in</button>
+  <div class="status" id="statusText"></div>
+  <button class="who" id="acctBtn" type="button">Sign in</button>
 </div></div>
+<div class="syncbar" id="syncBanner" role="status" hidden><span id="syncBannerText"></span><button type="button" id="syncRetry">Try again</button></div>
 
-<dialog id="dlgLogin">
-  <h3>Log in</h3>
-  <p>Enter your email to see your own added/edited resources here, and any content assigned to you. No password -- this device (and any other you enter the same email on) will read that email's data.</p>
-  <input id="loginEmail" type="email" placeholder="your@email.com">
-  <div class="dlgbtns">
-    <button id="loginOut" class="ghost">Log out</button>
-    <button class="primary" id="loginIn">Log in</button>
-    <button id="loginClose">Close</button>
+<dialog id="dlgAcct" aria-labelledby="acctTitle">
+  <h3 id="acctTitle">Sign in</h3>
+  <div class="status" id="acctStatus" role="status"></div>
+  <form id="acctForm" method="dialog" autocomplete="on">
+    <p>Use your Planner username and password. This also signs in the Planner on this browser. Only your own account can open your Knowledge.</p>
+    <input id="acctUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Planner username" aria-label="Planner username">
+    <input id="acctPass" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">
+    <p class="err" id="acctError" role="alert"></p>
+    <div class="dlgbtns">
+      <button type="button" id="acctUseExisting" hidden>Use the Planner sign-in</button>
+      <button class="primary" id="acctSignIn" type="submit">Sign in</button>
+    </div>
+  </form>
+  <div id="acctIn" hidden>
+    <p id="acctMove" hidden></p>
+    <p class="small">Signing out keeps your progress on this device. The Planner and the Daily Brief stay signed in.</p>
+    <div class="dlgbtns">
+      <button type="button" id="acctBackup" hidden>Download old copy</button>
+      <button type="button" id="acctSync">Sync now</button>
+      <button type="button" id="acctOut" class="ghost">Sign out of Knowledge</button>
+    </div>
   </div>
+  <div class="dlgbtns"><button type="button" id="acctClose">Close</button></div>
+</dialog>
+
+<dialog id="dlgMove" aria-labelledby="moveTitle">
+  <h3 id="moveTitle">Your progress is now in Knowledge</h3>
+  <p id="moveText"></p>
+  <p class="small">The old copy stays in this browser too. Download it if you want a file.</p>
+  <div class="dlgbtns"><button type="button" id="moveBackup">Download old copy</button><button class="primary" type="button" id="moveOk">OK</button></div>
 </dialog>
 
 <div class="wrap">
@@ -304,457 +339,9 @@ footer{margin-top:70px;padding-top:26px;border-top:1px solid var(--line);
 
 </div>
 
-<script>
-const CATS_FALLBACK = [
-  {
-    name:"BUILD SKILLS", note:"you make the thing",
-    accent:"#8F86F0", line:"rgba(143,134,240,0.45)", text:"#B4ADF7",
-    tracks:[
-      {n:1,name:"ServiceNow",sub:"platform development",levels:[
-        {b:["Tables, dictionary, extension, task table","Forms, lists, catalog, roles, notifications","Import sets, transform maps, update sets"],
-         s:[["learning.servicenow.com — CSA path, free","https://learning.servicenow.com"],["developer.servicenow.com — free instance","https://developer.servicenow.com"],["docs.servicenow.com","https://docs.servicenow.com"]]},
-        {b:["Scoped apps, cross-scope, data modelling","GlideRecord, script includes, business rules","ACLs, GlideAjax, UI policies, Flow Designer"],
-         s:[["learning.servicenow.com — CAD path, free","https://learning.servicenow.com"],["YouTube: Chuck Tomasi, JS on the Now Platform","https://www.youtube.com/@ServiceNowDevProgram"],["YouTube: SAASWITHSERVICENOW","https://www.youtube.com/@saaswithservicenow"]]},
-        {b:["Source control, ATF, instance strategy","Performance tuning, upgrade safety","Integrations, Now Assist, one CIS"],
-         s:[["docs.servicenow.com — technical best practices","https://docs.servicenow.com"],["servicenow.com/community — Developer Advocate","https://www.servicenow.com/community"],["snprotips.com","https://snprotips.com"]]}
-      ]},
-      {n:2,name:"JavaScript and TypeScript",sub:"the language of the web",levels:[
-        {b:["Types, scope, closures, the event loop","Promises, async/await, fetch","DOM, modules, npm"],
-         s:[["javascript.info — free full course","https://javascript.info"],["developer.mozilla.org — JavaScript reference","https://developer.mozilla.org/en-US/docs/Web/JavaScript"],["YouTube: freeCodeCamp, Net Ninja","https://www.youtube.com/@freecodecamp"]]},
-        {b:["TypeScript: types, generics, narrowing","Node basics; building a small API","Testing with Vitest or Jest"],
-         s:[["typescriptlang.org/docs/handbook","https://www.typescriptlang.org/docs/handbook/intro.html"],["theodinproject.com — free curriculum","https://www.theodinproject.com"],["nodejs.org/docs","https://nodejs.org/docs/latest/api/"]]},
-        {b:["Type-level design; strict configs","Bundling, tooling, runtime performance","Depth in one framework"],
-         s:[["basarat.gitbook.io/typescript — free book","https://basarat.gitbook.io/typescript"],["react.dev/learn","https://react.dev/learn"],["web.dev — performance guides","https://web.dev/performance"]]}
-      ]},
-      {n:3,name:"Python",sub:"scripting and data",levels:[
-        {b:["Syntax, data structures, comprehensions","Files, JSON, CSV, error handling","pip and virtual environments"],
-         s:[["automatetheboringstuff.com — full book, free","https://automatetheboringstuff.com"],["docs.python.org/3/tutorial","https://docs.python.org/3/tutorial/"],["YouTube: Corey Schafer, freeCodeCamp","https://www.youtube.com/@coreyms"]]},
-        {b:["requests: auth, pagination, retries","pandas, pytest, type hints, logging","Command line tools with argparse"],
-         s:[["requests.readthedocs.io — HTTP for Python","https://requests.readthedocs.io/en/latest/"],["pandas.pydata.org/docs","https://pandas.pydata.org/docs/"],["docs.pytest.org","https://docs.pytest.org"]]},
-        {b:["async/await, concurrency, the GIL","Profiling, packaging, SQLAlchemy","FastAPI services; structuring codebases"],
-         s:[["cosmicpython.com — full book, free","https://www.cosmicpython.com"],["fastapi.tiangolo.com","https://fastapi.tiangolo.com"],["packaging.python.org","https://packaging.python.org"]]}
-      ]},
-      {n:4,name:".NET and C#",sub:"enterprise backend",levels:[
-        {b:["Syntax, types, collections, generics","LINQ; solution structure, NuGet","async/await basics, exceptions, disposal"],
-         s:[["learn.microsoft.com/dotnet/csharp","https://learn.microsoft.com/en-us/dotnet/csharp/"],["Interactive C# tutorials on MS Learn","https://learn.microsoft.com/en-us/dotnet/csharp/tour-of-csharp/"],["YouTube: Tim Corey, Nick Chapsas","https://www.youtube.com/@IAmTimCorey"]]},
-        {b:["ASP.NET Core Web API, DI, middleware","EF Core: modelling, migrations, queries","Auth, xUnit testing, background workers"],
-         s:[["learn.microsoft.com/aspnet/core","https://learn.microsoft.com/en-us/aspnet/core/"],["learn.microsoft.com/ef/core","https://learn.microsoft.com/en-us/ef/core/"],["xunit.net documentation","https://xunit.net"]]},
-        {b:["Memory, spans, GC behaviour","Clean architecture, DDD, CQRS","Containers, CI/CD, profiling, diagnostics"],
-         s:[["learn.microsoft.com/dotnet/architecture — free ebooks","https://learn.microsoft.com/en-us/dotnet/architecture/"],["learn.microsoft.com/dotnet/core/diagnostics","https://learn.microsoft.com/en-us/dotnet/core/diagnostics/"],["YouTube: Nick Chapsas performance series","https://www.youtube.com/@nickchapsas"]]}
-      ]},
-      {n:5,name:"Cloud and DevOps",sub:"where it actually runs",levels:[
-        {b:["One provider: compute, storage, IAM","Containers: images, registries, Docker","Git branching and pull request flow"],
-         s:[["learn.microsoft.com/training/azure","https://learn.microsoft.com/en-us/training/azure/"],["aws.amazon.com/training/digital","https://aws.amazon.com/training/digital/"],["roadmap.sh/devops","https://roadmap.sh/devops"]]},
-        {b:["CI/CD: build, test, deploy stages","Infrastructure as code: Terraform or Bicep","Kubernetes basics; secrets and config"],
-         s:[["docs.github.com/actions","https://docs.github.com/en/actions"],["developer.hashicorp.com/terraform/tutorials","https://developer.hashicorp.com/terraform/tutorials"],["kubernetes.io/docs/tutorials","https://kubernetes.io/docs/tutorials/"]]},
-        {b:["Observability, SLOs, incident response","Cost management and rightsizing","Multi-environment release strategy"],
-         s:[["sre.google/books — free SRE books","https://sre.google/books/"],["learn.microsoft.com/azure/well-architected","https://learn.microsoft.com/en-us/azure/well-architected/"],["aws.amazon.com/architecture/well-architected","https://aws.amazon.com/architecture/well-architected/"]]}
-      ]}
-    ]
-  },
-  {
-    name:"DATA AND ARCHITECTURE", note:"you shape how it works",
-    accent:"#2CBE8F", line:"rgba(44,190,143,0.45)", text:"#5FD5AF",
-    tracks:[
-      {n:6,name:"SQL and data",sub:"query and model data",levels:[
-        {b:["SELECT, WHERE, ORDER BY, aggregates","Joins: inner, left, self","NULL semantics and the bugs they cause"],
-         s:[["sqlbolt.com — one evening, start to finish","https://sqlbolt.com"],["thoughtspot.com/sql-tutorial — ex-Mode, free","https://www.thoughtspot.com/sql-tutorial"],["YouTube: techTFQ, Alex The Analyst","https://www.youtube.com/@techTFQ"]]},
-        {b:["Subqueries, CTEs, window functions","Dates, time zones, set operations","Normalisation and schema design"],
-         s:[["pgexercises.com — free practice","https://pgexercises.com"],["postgresql.org/docs","https://www.postgresql.org/docs/current/"],["sqlzoo.net","https://sqlzoo.net"]]},
-        {b:["Indexes, execution plans, tuning","Transactions, isolation, partitioning","Migration and dimensional modelling"],
-         s:[["use-the-index-luke.com — free web book","https://use-the-index-luke.com"],["postgresql.org/docs — the EXPLAIN chapter","https://www.postgresql.org/docs/current/using-explain.html"],["kimballgroup.com — dimensional techniques","https://www.kimballgroup.com"]]}
-      ]},
-      {n:7,name:"System design",sub:"architecture, trade-offs",levels:[
-        {b:["HTTP, REST, status codes, idempotency","OAuth 2.0, tokens, mutual TLS","Sync versus async, queues, caching"],
-         s:[["developer.mozilla.org — HTTP reference","https://developer.mozilla.org/en-US/docs/Web/HTTP"],["roadmap.sh/system-design","https://roadmap.sh/system-design"],["YouTube: ByteByteGo, Gaurav Sen","https://www.youtube.com/@ByteByteGo"]]},
-        {b:["Requirements to constraints to trade-offs","Retries, backoff, DLQs, circuit breakers","API design, integration patterns, tracing"],
-         s:[["microservices.io/patterns","https://microservices.io/patterns/"],["enterpriseintegrationpatterns.com","https://www.enterpriseintegrationpatterns.com"],["learn.microsoft.com/azure/architecture/patterns","https://learn.microsoft.com/en-us/azure/architecture/patterns/"]]},
-        {b:["Replication, partitioning, consistency","Resilience, capacity and cost modelling","Migration strategy, decision records"],
-         s:[["github.com/donnemartin/system-design-primer","https://github.com/donnemartin/system-design-primer"],["sre.google/books — free Google SRE books","https://sre.google/books/"],["martinfowler.com/architecture","https://martinfowler.com/architecture/"]]}
-      ]},
-      {n:8,name:"Security and identity",sub:"no longer specialist",levels:[
-        {b:["OWASP Top 10 and how each one happens","Authentication versus authorisation","Secrets handling; never in source control"],
-         s:[["owasp.org/www-project-top-ten","https://owasp.org/www-project-top-ten/"],["portswigger.net/web-security — free labs","https://portswigger.net/web-security"],["YouTube: OWASP, PortSwigger","https://www.youtube.com/@PortSwiggerTV"]]},
-        {b:["OAuth 2.0 and OIDC flows, properly","Session, token and certificate handling","Threat modelling; secure code review"],
-         s:[["oauth.net/2","https://oauth.net/2/"],["openid.net/developers","https://openid.net/developers/"],["cheatsheetseries.owasp.org","https://cheatsheetseries.owasp.org"]]},
-        {b:["Zero trust and least privilege at scale","Data protection law: PDPA, GDPR","Incident response and forensics basics"],
-         s:[["pdpc.gov.sg — PDPA guidelines","https://www.pdpc.gov.sg"],["nist.gov — CSF and the SP 800 series","https://www.nist.gov/cyberframework"],["owasp.org/www-project-samm","https://owasp.org/www-project-samm/"]]}
-      ]}
-    ]
-  },
-  {
-    name:"DELIVERY SKILLS", note:"you get it shipped, with people",
-    accent:"#E2703F", line:"rgba(226,112,63,0.45)", text:"#F09166",
-    tracks:[
-      {n:9,name:"Business analysis",sub:"requirements and process",levels:[
-        {b:["Requirement types, elicitation methods","Non-leading interviews, the five whys","Stakeholder mapping, RACI, as-is capture"],
-         s:[["bridging-the-gap.com — free BA articles","https://www.bridging-the-gap.com/blog/"],["nngroup.com — user interviews, free article","https://www.nngroup.com/articles/user-interviews/"],["YouTube: The BA Guide","https://www.youtube.com/@TheBAGuide"]]},
-        {b:["BPMN core set and entity modelling","Given/when/then acceptance criteria","Story mapping, slicing, MoSCoW"],
-         s:[["camunda.com/bpmn — free BPMN tutorial","https://camunda.com/bpmn/"],["jpattonassociates.com — story mapping essay","https://jpattonassociates.com/story-mapping/"],["mountaingoatsoftware.com — user stories","https://www.mountaingoatsoftware.com/agile/user-stories"]]},
-        {b:["Scope control and impact assessment","Facilitation, principled pushback","Benefits case, UAT, decision records"],
-         s:[["gojko.net — specification by example articles","https://gojko.net"],["martinfowler.com/bliki","https://martinfowler.com/bliki/"],["liberatingstructures.com — facilitation patterns, free","https://www.liberatingstructures.com/"]]}
-      ]},
-      {n:10,name:"Project management",sub:"delivery and governance",levels:[
-        {b:["Scope, schedule, cost, quality trade-offs","WBS, estimation, critical path, milestones","RAID logs, status reporting, comms plan"],
-         s:[["opentextbc.ca — free project management textbook","https://opentextbc.ca/projectmanagement/"],["pm2.europa.eu — free open PM methodology","https://pm2.europa.eu/"],["YouTube: Adriana Girdler","https://www.youtube.com/@AdrianaGirdler"]]},
-        {b:["Scrum, Kanban, WIP limits, flow metrics","Backlog, release planning, forecasting","Budget, vendors, risk, change control"],
-         s:[["scrumguides.org — free, under 20 pages","https://scrumguides.org"],["kanbanguides.org — free","https://kanbanguides.org"],["atlassian.com/agile — Agile Coach, free","https://www.atlassian.com/agile"]]},
-        {b:["Programme and portfolio sequencing","Recovering a failing project","Commercial models, adoption, benefits"],
-         s:[["scrum.org — free resources and assessments","https://www.scrum.org"],["less.works — free LeSS framework material","https://less.works"],["YouTube: David McLachlan","https://www.youtube.com/@davidmclachlanproject"]]}
-      ]},
-      {n:11,name:"Technical writing",sub:"the invisible multiplier",levels:[
-        {b:["Audience, purpose, one-sentence summary","Plain language; cutting a third of it","Structure: lead with the conclusion"],
-         s:[["developers.google.com/tech-writing — free course","https://developers.google.com/tech-writing"],["digital.gov — plain language guide","https://digital.gov/guides/plain-language"],["writethedocs.org — free guides","https://www.writethedocs.org"]]},
-        {b:["Design documents and specifications","Decision records that age well","Diagrams that carry the argument"],
-         s:[["adr.github.io — decision record patterns","https://adr.github.io"],["diataxis.fr — documentation framework","https://diataxis.fr"],["developers.google.com/style","https://developers.google.com/style"]]},
-        {b:["Incident write-ups and postmortems","Editing other people's writing","Documentation that stays current"],
-         s:[["sre.google/books — postmortem chapters","https://sre.google/books/"],["diataxis.fr — the four documentation modes","https://diataxis.fr"],["writethedocs.org — conference talks, free","https://www.writethedocs.org"]]}
-      ]}
-    ]
-  },
-  {
-    name:"CROSS-CUTTING", note:"multiplies every track above",
-    accent:"#DE6392", line:"rgba(222,99,146,0.45)", text:"#EE8CB0",
-    tracks:[
-      {n:12,name:"AI",sub:"working with models",levels:[
-        {b:["Prompt shape: context, task, constraints","Feed real artefacts, don't describe them","Where models fail; what not to paste"],
-         s:[["docs.claude.com — prompt engineering overview","https://docs.claude.com"],["anthropic.com/engineering","https://www.anthropic.com/engineering"],["Practice on your own documents first",null]]},
-        {b:["Structured output; long documents","Code review and test generation","Judging quality, not first answers"],
-         s:[["docs.claude.com — prompt engineering guide","https://docs.claude.com"],["github.com/anthropics/claude-cookbooks","https://github.com/anthropics/claude-cookbooks"],["Your own saved prompts, refined over time",null]]},
-        {b:["API and SDK; batch workflows","Tool use, MCP, retrieval over your docs","Evaluation; where automation does not belong"],
-         s:[["docs.claude.com — API documentation","https://docs.claude.com"],["modelcontextprotocol.io","https://modelcontextprotocol.io"],["github.com/anthropics/claude-cookbooks","https://github.com/anthropics/claude-cookbooks"]]}
-      ]}
-    ]
-  },
-  {
-    name:"MONEY AND MARKETS", note:"you understand it, grow it, protect it",
-    accent:"#D9A036", line:"rgba(217,160,54,0.45)", text:"#F0C169",
-    tracks:[
-      {n:13,name:"Trading",sub:"reading markets, managing risk",levels:[
-        {b:["Order types, bid/ask spread, market mechanics","Candlestick charts, support/resistance, volume","Risk per trade, position sizing, stop-losses"],
-         s:[["babypips.com — School of Pipsology, free course","https://www.babypips.com/learn/forex"],["cmegroup.com/education — free futures education","https://www.cmegroup.com/education"],["ocw.mit.edu — Principles of Microeconomics, free MIT course","https://ocw.mit.edu/courses/14-01sc-principles-of-microeconomics-fall-2011/"]]},
-        {b:["Technical analysis: trend lines, moving averages, RSI/MACD","Reading earnings reports, sector rotation, macro calendar","Backtesting a strategy; trading journal discipline"],
-         s:[["tradingview.com — free charting, backtesting","https://www.tradingview.com"],["khanacademy.org — Finance and Capital Markets, free course","https://www.khanacademy.org/economics-finance-domain/core-finance"],["ocw.mit.edu — Adaptive Markets, free MIT course","https://ocw.mit.edu/courses/15-481x-adaptive-markets-financial-market-dynamics-and-human-behavior-fall-2022/"]]},
-        {b:["Options basics: calls, puts, the Greeks, hedging","Market microstructure, order flow, liquidity","Portfolio-level risk: correlation, drawdown, Kelly criterion"],
-         s:[["cboe.com/optionsinstitute — free options education","https://www.cboe.com/optionsinstitute/"],["optionseducation.org — free options education","https://www.optionseducation.org"],["Damodaran — free Corporate Finance course, NYU Stern","https://pages.stern.nyu.edu/~adamodar/New_Home_Page/webcastcfspr25.htm"],["ocw.mit.edu — Analytics of Finance, free MIT course","https://ocw.mit.edu/courses/15-450-analytics-of-finance-fall-2010/"],["ocw.mit.edu — FinTech: Shaping the Financial World, free MIT course","https://ocw.mit.edu/courses/15-s08-fintech-shaping-the-financial-world-spring-2020/"]]}
-      ]},
-      {n:14,name:"Finance",sub:"money, understood and grown",levels:[
-        {b:["Budgeting, emergency funds, debt payoff order","Compound interest, inflation, time value of money","Reading a payslip, taxes, basic insurance"],
-         s:[["khanacademy.org — personal finance, free course","https://www.khanacademy.org/college-careers-more/personal-finance"],["OpenLearn — Managing My Money, free course, no login","https://www.open.edu/openlearn/money-business/managing-my-money"],["OpenLearn — MSE's Academy of Money, free course, no login","https://www.open.edu/openlearn/money-business/mses-academy-money"]]},
-        {b:["Stocks, bonds, ETFs, diversification, asset allocation","Reading financial statements: income, balance sheet, cash flow","Retirement accounts, compounding growth, dollar-cost averaging"],
-         s:[["ocw.mit.edu — Investments, free MIT course","https://ocw.mit.edu/courses/15-433-investments-spring-2003/"],["Damodaran — free accounting course, NYU Stern","https://pages.stern.nyu.edu/~adamodar/New_Home_Page/webcastacctg.htm"],["ocw.mit.edu — Consumer Finance, free MIT course","https://ocw.mit.edu/courses/15-483-consumer-finance-markets-product-design-and-fintech-spring-2018/"],["OpenLearn — Managing My Investments, free course, no login","https://www.open.edu/openlearn/money-business/managing-my-investments"],["OpenLearn — Organisations and the Financial System, free course, no login","https://www.open.edu/openlearn/money-business/organisations-and-the-financial-system"]]},
-        {b:["Valuation: DCF, comparable companies, precedent transactions","Financial modeling in Excel; FP&A and budgeting cycles","CFA-level topics: portfolio theory, risk-adjusted returns"],
-         s:[["ocw.mit.edu — Finance Theory I, free MIT course","https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/"],["Damodaran — free Valuation course, NYU Stern","https://pages.stern.nyu.edu/~adamodar/New_Home_Page/webcasteqspr25.htm"],["rpc.cfainstitute.org — free research","https://rpc.cfainstitute.org/research/foundation"],["ocw.mit.edu — Finance Theory II, free MIT course","https://ocw.mit.edu/courses/15-402-finance-theory-ii-spring-2003/"],["ocw.mit.edu — Advanced Corporate Risk Management, free MIT course","https://ocw.mit.edu/courses/15-997-practice-of-finance-advanced-corporate-risk-management-spring-2009/"]]}
-      ]}
-    ]
-  }
-];
-let CATS = CATS_FALLBACK;
+<div class="toast" id="toast"></div>
 
-const DEFAULT_CLOUD_URL = "https://jhhzdnyjusufyhevczcr.supabase.co";
-const DEFAULT_CLOUD_KEY = "sb_publishable_03adw4CdXbkDmuLibVu_Zg_OIWne7gU";
-
-const esc = t => t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const app = document.getElementById("app");
-
-function catalogCounts(){
-  let tracks = 0, levels = 0, sources = 0;
-  CATS.forEach(cat => cat.tracks.forEach(tr => {
-    tracks++;
-    tr.levels.forEach(lv => { levels++; sources += lv.s.length; });
-  }));
-  return {tracks, levels, sources};
-}
-
-function animateCount(el, to, duration=900){
-  if (reduce) { el.textContent = to; return; }
-  const from = Number(el.textContent) || 0;
-  if (from === to) return;
-  const t0 = performance.now();
-  function tick(now){
-    const p = Math.min(1, (now - t0) / duration);
-    const eased = 1 - Math.pow(1 - p, 3);
-    el.textContent = Math.round(from + (to - from) * eased);
-    if (p < 1) requestAnimationFrame(tick);
-  }
-  requestAnimationFrame(tick);
-}
-
-function updateStats(){
-  const {tracks, levels, sources} = catalogCounts();
-  animateCount(document.getElementById("statTracks"), tracks);
-  animateCount(document.getElementById("statLevels"), levels);
-  animateCount(document.getElementById("statSources"), sources);
-  document.getElementById("statusText").textContent = `${tracks} tracks · ${sources} free sources`;
-}
-
-function populateTicker(){
-  const names = CATS.flatMap(cat => cat.tracks.map(tr => ({name: tr.name, accent: cat.accent})));
-  const tick = list => list.map(t =>
-    `<span class="tick" style="--tick-accent:${t.accent}">${esc(t.name)}</span>`).join("");
-  document.getElementById("tickerTrack").innerHTML = tick(names) + tick(names);
-}
-
-function renderRoadmap(){
-  app.innerHTML = CATS.map(cat => `
-    <section style="--accent:${cat.accent};--accent-line:${cat.line};--accent-text:${cat.text}">
-      <div class="cat"><b>${cat.name}</b><i>${cat.note}</i><span class="rule"></span></div>
-      ${cat.tracks.map(tr => `
-        <div class="row">
-          <div class="label">
-            <div class="chip">${tr.n}</div>
-            <h3>${esc(tr.name)}</h3>
-            <p>${esc(tr.sub)}</p>
-          </div>
-          ${tr.levels.map((lv,i) => `
-            <div class="card" style="--i:${i}">
-              <div class="bars">${[0,1,2].map(k => `<i class="${k<=i?"on":""}"></i>`).join("")}</div>
-              <ul>${lv.b.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
-              <div class="src">${lv.s.map(({label,url,mine,edited}) => {
-                const tag = mine ? ' <b class="mine">yours</b>' : edited ? ' <b class="mine">edited</b>' : '';
-                return url ? `<a href="${url}" target="_blank" rel="noopener">${esc(label)}${tag}</a>`
-                           : `<span>${esc(label)}${tag}</span>`;
-              }).join("")}</div>
-            </div>`).join("")}
-        </div>`).join("")}
-    </section>`).join("");
-
-  /* reveal on scroll */
-  const io = new IntersectionObserver(entries => {
-    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
-  }, {threshold:0.15, rootMargin:"0px 0px -60px 0px"});
-  document.querySelectorAll(".row").forEach(r => io.observe(r));
-
-  /* pointer tilt + sheen */
-  if (!reduce) {
-    document.querySelectorAll(".card").forEach(card => {
-      card.addEventListener("pointermove", e => {
-        const r = card.getBoundingClientRect();
-        const px = (e.clientX - r.left) / r.width;
-        const py = (e.clientY - r.top) / r.height;
-        card.style.setProperty("--mx", (px*100)+"%");
-        card.style.setProperty("--my", (py*100)+"%");
-        card.style.transform =
-          `translateY(-6px) rotateX(${(0.5-py)*7}deg) rotateY(${(px-0.5)*8}deg) scale(1.015)`;
-      });
-      card.addEventListener("pointerleave", () => { card.style.transform = ""; });
-    });
-  }
-}
-
-/* ---------- one shared Supabase client (avoids "Multiple GoTrueClient instances" warnings/bugs) ---------- */
-let _sbClientPromise = null;
-function getSbClient(){
-  if (!_sbClientPromise){
-    _sbClientPromise = import("https://esm.sh/@supabase/supabase-js@2")
-      .then(mod => mod.createClient(DEFAULT_CLOUD_URL, DEFAULT_CLOUD_KEY));
-  }
-  return _sbClientPromise;
-}
-
-/* ---------- catalog: render fallback instantly, then swap in live Supabase data ---------- */
-async function loadCatalogFromSupabase(){
-  try{
-    const pub = await getSbClient();
-    const [catsR, trackR, resR, topicR] = await Promise.all([
-      pub.from("categories").select("*").order("id"),
-      pub.from("tracks").select("*").order("n"),
-      pub.from("resources").select("*").order("track_id").order("level").order("position"),
-      pub.from("level_topics").select("*").order("track_id").order("level").order("position")
-    ]);
-    if (catsR.error) throw catsR.error;
-    if (trackR.error) throw trackR.error;
-    if (resR.error) throw resR.error;
-    if (topicR.error) throw topicR.error;
-    if (!catsR.data.length || !trackR.data.length) throw new Error("catalog tables are empty");
-
-    const trackShells = {};
-    trackR.data.forEach(t => { trackShells[t.id] = {n: t.n, name: t.name, sub: t.sub, levels: [{b:[],s:[]},{b:[],s:[]},{b:[],s:[]}]}; });
-    resR.data.forEach(r => {
-      const tr = trackShells[r.track_id];
-      if (tr) tr.levels[r.level].s.push([r.roadmap_label || r.title, r.url]);
-    });
-    topicR.data.forEach(t => {
-      const tr = trackShells[t.track_id];
-      if (tr) tr.levels[t.level].b.push(t.topic);
-    });
-
-    const cats = catsR.data.map(c => ({name: c.name, note: c.note, accent: c.accent, line: c.line, text: c.text_color, tracks: []}));
-    const catIndexById = {}; catsR.data.forEach((c,i) => { catIndexById[c.id] = i; });
-    trackR.data.forEach(t => cats[catIndexById[t.category_id]].tracks.push(trackShells[t.id]));
-    return cats;
-  }catch(e){
-    console.warn("Roadmap catalog fetch failed, using offline copy:", e.message || e);
-    return null;
-  }
-}
-
-/* ---------- fold in this person's own library.html state: added resources AND
-   edits made to catalog resources. Prefer Supabase (syncs across devices, once
-   signed in via the library page's Cloud sync) over this browser's local copy
-   (device-only, always available). Both "added" and "marks[id].edit" travel
-   through the exact same save()/Cloud.push() path in library.html, so whichever
-   source we read here already carries both kinds of update. ---------- */
-function localPersonalState(){
-  try{
-    const local = JSON.parse(localStorage.getItem("kms-library-v1"));
-    return {added: (local && local.added) || [], marks: (local && local.marks) || {}};
-  }catch(e){ return {added: [], marks: {}}; }
-}
-async function cloudPersonalStateIfSignedIn(){
-  try{
-    const cfg = readCloudCfg();
-    if (!cfg || !cfg.email) return null;
-    const pub = await getSbClient();
-    const r = await pub.from("library_state").select("state").eq("email", cfg.email).maybeSingle();
-    if (r.error || !r.data || !r.data.state) return null;
-    return {added: r.data.state.added || [], marks: r.data.state.marks || {}};
-  }catch(e){
-    console.warn("Cross-device personal sync check failed:", e.message || e);
-    return null;
-  }
-}
-
-/* ---------- per-email content restriction (opt-in: no grants = unrestricted) ---------- */
-function readCloudCfg(){
-  try{ return JSON.parse(localStorage.getItem("kms-cloud-cfg")); }catch(e){ return null; }
-}
-function writeCloudCfg(c){
-  try{ localStorage.setItem("kms-cloud-cfg", JSON.stringify(c)); }catch(e){}
-}
-async function allowedTrackIdsIfAny(email){
-  if (!email) return null;
-  try{
-    const pub = await getSbClient();
-    const r = await pub.from("access_grants").select("track_id").eq("email", email);
-    if (r.error || !r.data || !r.data.length) return null;
-    return new Set(r.data.map(row => row.track_id));
-  }catch(e){
-    console.warn("Access grants check failed:", e.message || e);
-    return null;
-  }
-}
-
-let personalState = localPersonalState();
-let allowedTrackIds = null;
-
-function withPersonalItems(baseCats){
-  const marks = personalState.marks || {};
-  let gi = -1;
-  const cloned = baseCats.map(cat => ({...cat, tracks: cat.tracks.map(tr => {
-    const ti = ++gi;
-    return {...tr, levels: tr.levels.map((lv,li) => ({
-      b: lv.b.slice(),
-      s: lv.s.map(([label,url],pi) => {
-        const ov = marks["s"+ti+"-"+li+"-"+pi] && marks["s"+ti+"-"+li+"-"+pi].edit;
-        return ov ? {label: ov.title, url: ov.url, edited: true, moveTo: {cat: ov.cat, skill: ov.skill, level: ov.level}}
-                   : {label, url};
-      })
-    }))};
-  })}));
-
-  // an edit that changed skill/level should actually relocate the card, not
-  // just relabel it where it started -- match library.html's own behaviour.
-  const relocations = [];
-  cloned.forEach(cat => cat.tracks.forEach(tr => tr.levels.forEach((lv,li) => {
-    lv.s = lv.s.filter(entry => {
-      if (!entry.moveTo) return true;
-      const sameSpot = cat === cloned[entry.moveTo.cat] && tr.name === entry.moveTo.skill && li === entry.moveTo.level;
-      if (sameSpot) return true;
-      relocations.push(entry);
-      return false;
-    });
-  })));
-  relocations.forEach(entry => {
-    const targetCat = cloned[entry.moveTo.cat];
-    const targetTrack = targetCat && targetCat.tracks.find(t => t.name === entry.moveTo.skill);
-    if (targetTrack && targetTrack.levels[entry.moveTo.level]){
-      targetTrack.levels[entry.moveTo.level].s.push({label: entry.label, url: entry.url, edited: true});
-    }
-  });
-
-  (personalState.added || []).forEach(a => {
-    const cat = cloned[a.cat];
-    if (!cat) return;
-    let tr = cat.tracks.find(t => t.name === a.skill);
-    if (!tr){
-      tr = {n: "+", name: a.skill, sub: "your own track", custom: true,
-            levels: [{b:[],s:[]},{b:[],s:[]},{b:[],s:[]}]};
-      cat.tracks.push(tr);
-    }
-    if (!tr.levels[a.level]) return;
-    tr.levels[a.level].s.push({label: a.title, url: a.url, mine: true});
-  });
-
-  if (allowedTrackIds){
-    let ti2 = -1;
-    cloned.forEach(cat => { cat.tracks = cat.tracks.filter(tr => {
-      if (tr.custom) return true; // your own track, not part of the restricted catalog
-      ti2++; return allowedTrackIds.has(ti2);
-    }); });
-    return cloned.filter(cat => cat.tracks.length);
-  }
-  return cloned;
-}
-let baseCatalog = CATS_FALLBACK;
-function refreshView(newBase){
-  if (newBase) baseCatalog = newBase;
-  CATS = withPersonalItems(baseCatalog);
-  renderRoadmap();
-  updateStats();
-  populateTicker();
-}
-
-refreshView();
-
-loadCatalogFromSupabase().then(remote => {
-  if (!remote) return;
-  refreshView(remote);
-});
-
-cloudPersonalStateIfSignedIn().then(cloudState => {
-  if (cloudState === null) return; // not signed in here -- keep the local-only copy
-  personalState = cloudState;
-  refreshView();
-});
-
-/* ---------- login control ---------- */
-function updateWhoUi(){
-  const cfg = readCloudCfg();
-  const btn = document.getElementById("whoBtn");
-  if (cfg && cfg.email){ btn.textContent = cfg.email; btn.classList.add("on"); }
-  else { btn.textContent = "Log in"; btn.classList.remove("on"); }
-}
-async function applyLogin(email){
-  writeCloudCfg({url: DEFAULT_CLOUD_URL, key: DEFAULT_CLOUD_KEY, email: email});
-  updateWhoUi();
-  personalState = email ? (await cloudPersonalStateIfSignedIn()) || localPersonalState() : localPersonalState();
-  allowedTrackIds = await allowedTrackIdsIfAny(email);
-  refreshView();
-}
-document.getElementById("whoBtn").addEventListener("click", () => {
-  const cfg = readCloudCfg();
-  document.getElementById("loginEmail").value = (cfg && cfg.email) || "";
-  document.getElementById("dlgLogin").showModal();
-});
-document.getElementById("loginClose").addEventListener("click", () => document.getElementById("dlgLogin").close());
-document.getElementById("loginIn").addEventListener("click", async () => {
-  const email = document.getElementById("loginEmail").value.trim();
-  if (!email) return;
-  await applyLogin(email);
-  document.getElementById("dlgLogin").close();
-});
-document.getElementById("loginOut").addEventListener("click", async () => {
-  document.getElementById("loginEmail").value = "";
-  localStorage.removeItem("kms-library-v1");
-  await applyLogin("");
-  document.getElementById("dlgLogin").close();
-});
-updateWhoUi();
-if (readCloudCfg() && readCloudCfg().email){
-  allowedTrackIdsIfAny(readCloudCfg().email).then(ids => { allowedTrackIds = ids; refreshView(); });
-}
-</script>
+<script defer src="vendor/supabase-2.116.0.js" integrity="sha384-iLddHTLokph6Omwoyid4XKxHaWa6w41BnoEj0q5oOrzmYPpHIKt1wyjReA7s//pP"></script>
+<script type="module" src="js/roadmap.js"></script>
 </body>
 </html>
