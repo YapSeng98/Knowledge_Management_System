@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { backend, token, subOf, OWNER, OTHER, ROOT } from './backend.mjs'
+import { fakePlanner } from './planner-fake.mjs'
 
 export const SITE = 'https://yapseng98.github.io/Knowledge_Management_System/'
 export const WORKER = 'https://lively-cloud-d5df.yapharden13.workers.dev'
@@ -52,9 +53,12 @@ export async function harness ({ root = ROOT, browserName = 'chromium', B = null
   const browser = await pw[browserName].launch(launchOptions(browserName))
   B = B || await backend()
   const h = { B, browser, root, plannerCalls: [], outside: [], devices: [] }
+  // the Planner's database (the real schema.sql in PGlite): Knowledge's tasks land here
+  h.P = await fakePlanner([OWNER, OTHER]); await h.P.reset(); h.P.down = false; h.P.downOps.clear(); h.P.calls.length = 0
 
-  h.device = async ({ viewport = { width: 1366, height: 900 }, isMobile = false, hasTouch = false, storage = null, planner = 'up' } = {}) => {
-    const context = await browser.newContext({ viewport, isMobile, hasTouch, deviceScaleFactor: isMobile ? 2 : 1, serviceWorkers: 'block', storageState: storage || undefined })
+  h.device = async ({ viewport = { width: 1366, height: 900 }, isMobile = false, hasTouch = false, storage = null, planner = 'up', clock = null, reducedMotion = null } = {}) => {
+    // the owner's time zone; clock: a fixed start time for the page (it then runs on), as the books in the spec
+    const context = await browser.newContext({ viewport, isMobile, hasTouch, deviceScaleFactor: isMobile ? 2 : 1, serviceWorkers: 'block', storageState: storage || undefined, timezoneId: 'Asia/Singapore', acceptDownloads: true, ...(reducedMotion ? { reducedMotion } : {}) })
     const log = { requests: [], pageErrors: [], consoleErrors: [], csp: [], planner: [], worker: [], outside: [], signOut: 0 }
     const dev = { context, log, planner, workerMode: 'up' }
     // every signOut call on any page of this device is counted here too (a reload resets window.__signOutCalls)
@@ -112,6 +116,7 @@ export async function harness ({ root = ROOT, browserName = 'chromium', B = null
       }
     })
     const page = await context.newPage()
+    if (clock) await page.clock.install({ time: new Date(clock) })
     page.on('pageerror', (e) => log.pageErrors.push(String(e?.message || e)))
     page.on('console', (m) => { if (m.type() === 'error') log.consoleErrors.push(m.text()) })
     dev.page = page
@@ -150,6 +155,15 @@ async function plannerFake (route, req, url, dev, h, log) {
     return who ? json(200, fakeSession(who, h.B).user) : json(401, { msg: 'invalid JWT' })
   }
   if (u.pathname === '/auth/v1/logout') return json(204, {})
+  if (u.pathname.startsWith('/rest/v1/')) {
+    // the Planner's data API (PostgREST) on the real schema in PGlite: only Knowledge's three calls
+    if (h.P.down || dev.plannerRest === 'down') return route.abort('internetdisconnected')
+    if (dev.plannerPush === 'down' && u.pathname === '/rest/v1/rpc/sync_push') return route.abort('internetdisconnected') // reads work, sends fail
+    const tok = (req.headers().authorization || '').replace(/^Bearer /, '')
+    const uid = h.B.valid.has(tok) ? subOf(tok) : null
+    const r = await h.P.rest(uid, req.method(), url, req.postData())
+    return json(r.status, r.body)
+  }
   return json(404, { msg: 'not in the fake' })
 }
 

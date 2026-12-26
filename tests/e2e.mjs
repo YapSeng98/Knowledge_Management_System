@@ -1,4 +1,4 @@
-// Knowledge P0 browser tests on the REAL pages (no fake or practice flag), at the real address, with the
+// Knowledge P0 browser tests (kept through P1, on the Lumen pages) on the REAL pages (no fake or practice flag), at the real address, with the
 // backend answered inside the test (the real worker.js + D1 stand-in; a fake Planner sign-in with
 // made-up accounts). Nothing leaves this Mac: any other request is blocked and fails the run.
 // Run: node tests/e2e.mjs            (needs Playwright: KMS_PLAYWRIGHT=<playwright package folder>)
@@ -29,11 +29,17 @@ async function open (dev, pageName) {
   dev.dialogs = []
   dev.page.on('dialog', async (d) => { dev.dialogs.push(d.message()); await d.accept() })
   await dev.page.goto(SITE + pageName)
-  await until(dev.page, () => document.querySelectorAll('#app .row').length >= 14)
+  await until(dev.page, () => document.body.dataset.ready === '1')
 }
-const shot = async (dev, name) => { if (SHOTS) await dev.page.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: false }) }
+/** Library: show one track (the page shows a track at a time; the phone picker and the laptop list do the same). */
+async function track (page, id) {
+  await page.evaluate((t) => { const s = document.getElementById('trackPick'); s.value = String(t); s.dispatchEvent(new Event('change', { bubbles: true })) }, id)
+  await until(page, (t) => document.getElementById('trackPick').value === String(t) && !!document.querySelector('#lib .row.item'), id)
+}
+const ready = (page) => until(page, () => document.body.dataset.ready === '1')
+const shot = async (dev, name) => { if (SHOTS) await dev.page.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: false, caret: 'initial' }) } // caret 'hide' would inject a style the CSP refuses
 const doneOn = (page, key) => page.evaluate((k) => document.querySelector(`[data-done="${k}"]`)?.classList.contains('on') ?? null, key)
-const noteOf = (page, key) => page.evaluate((k) => document.querySelector(`[data-done="${k}"]`)?.parentElement.querySelector('.note')?.textContent ?? null, key)
+const noteOf = (page, key) => page.evaluate((k) => document.querySelector(`[data-done="${k}"]`)?.closest('.row')?.querySelector('.r-note')?.textContent ?? null, key)
 async function signInForm (page, user, pass) {
   await page.click('#acctBtn')
   await page.fill('#acctUser', user); await page.fill('#acctPass', pass)
@@ -53,18 +59,20 @@ try {
   await step('E1 signed out', async () => {
     const h = await newHarness()
     const lib = await h.device(); await open(lib, 'library.html')
-    const s = await lib.page.evaluate(() => ({ items: document.querySelectorAll('#app .item').length, total: document.getElementById('sTotal').textContent, where: document.getElementById('whereTxt').textContent }))
-    ok('E1 Library signed out: all 132 resources show, 0 of 132 done, "Saved on this device"', s.items === 132 && s.total === '132' && s.where === 'Saved on this device', JSON.stringify(s))
+    await lib.page.click('[data-s="np"]')
+    await until(lib.page, () => document.querySelectorAll('#lib .row.item').length > 20)
+    const s = await lib.page.evaluate(() => ({ items: document.querySelectorAll('#lib .row.item').length, total: document.getElementById('sTotal').textContent, done: document.getElementById('sDone').textContent, where: document.getElementById('whereTxt').textContent }))
+    ok('E1 Library signed out: all 132 resources show (Not planned, across all tracks), 0 of 132 done, "Saved on this device"', s.items === 132 && s.total === '132' && s.done === '0' && s.where === 'Saved on this device', JSON.stringify(s))
     const n0 = lib.log.consoleErrors.length
     const r = await lib.page.evaluate(async () => { const x = await fetch('https://lively-cloud-d5df.yapharden13.workers.dev/v1/items?since=0'); return x.status })
     lib.log.consoleErrors.splice(n0) // this 401 was asked for on purpose
     ok('E1b signed out: /v1/items answers 401 (no progress can be read)', r === 401)
     ok('E1c signed out: the page asked the Worker only for the public catalog', lib.log.worker.filter((w) => !/^GET \/v1\/items\?since=0$/.test(w)).every((w) => w === 'GET /v1/catalog'), JSON.stringify(lib.log.worker))
     const road = await h.device(); await open(road, 'index.html')
-    const t = await road.page.evaluate(() => ({ topics: document.querySelectorAll('#app li').length, sources: document.querySelectorAll('#app .src a, #app .src span').length, links: document.querySelectorAll('#app .src a').length, status: document.getElementById('statusText').textContent }))
-    ok('E1d Roadmap signed out: 126 topics and 132 sources (130 links), "14 tracks · 132 free sources"', t.topics === 126 && t.sources === 132 && t.links === 130 && t.status === '14 tracks · 132 free sources', JSON.stringify(t))
+    const t = await road.page.evaluate(() => ({ topics: document.querySelectorAll('#lanes li').length, sources: document.querySelectorAll('#lanes .src a, #lanes .src span').length, links: document.querySelectorAll('#lanes .src a').length, lanes: document.querySelectorAll('#lanes .lane').length, rings: document.querySelectorAll('#lanes .ln-path .ring').length, status: document.getElementById('statusText').textContent }))
+    ok('E1d Roadmap signed out: 14 lanes x 3 level rings, 126 topics and 132 sources (130 links), "14 tracks · beginner to expert · 132 free sources"', t.lanes === 14 && t.rings === 42 && t.topics === 126 && t.sources === 132 && t.links === 130 && t.status === '14 tracks · beginner to expert · 132 free sources', JSON.stringify(t))
     const hosts = new Set([...lib.log.requests, ...road.log.requests].map((q) => new URL(q.url).host))
-    ok('E2 network: 0 requests to esm.sh; only github.io, the Worker, the Planner\'s Supabase (+ the font stylesheet)', [...hosts].every((x) => ['yapseng98.github.io', 'lively-cloud-d5df.yapharden13.workers.dev', 'rleqtargnhpsojfpegtf.supabase.co', 'fonts.googleapis.com'].includes(x)) && ![...lib.log.requests, ...road.log.requests].some((q) => /esm\.sh/.test(q.url)), [...hosts].join(','))
+    ok('E2 network: 0 requests to esm.sh or any font host; only github.io, the Worker and the Planner\'s Supabase (fonts are local)', [...hosts].every((x) => ['yapseng98.github.io', 'lively-cloud-d5df.yapharden13.workers.dev', 'rleqtargnhpsojfpegtf.supabase.co'].includes(x)) && ![...lib.log.requests, ...road.log.requests].some((q) => /esm\.sh/.test(q.url)), [...hosts].join(','))
     allLogs.push(lib.log, road.log)
   })
 
@@ -79,6 +87,7 @@ try {
     await until(lap.page, () => document.getElementById('acctBtn').textContent === 'owner')
     ok('E3b the Planner username + password sign in (one sign-in; the button shows the username)', /Signed in as owner, with your Planner account/.test(await lap.page.textContent('#acctStatus')))
     await lap.page.click('#acctClose')
+    await track(lap.page, 2)
     await lap.page.click('[data-done="s2-1-1"]')
     await pollNode(() => rowsIn(h.B).some((r) => r.key === 'res:s2-1-1'))
     await until(lap.page, () => /^Synced/.test(document.getElementById('whereTxt').textContent))
@@ -87,9 +96,10 @@ try {
     // phone B: the Planner is already signed in on that browser (its saved sign-in), nothing more is asked
     const phone = await h.device({ ...PHONE(390), storage: seedStorage({ [SESSION_KEY]: fakeSession('owner', h.B) }) })
     await open(phone, 'library.html')
+    await track(phone.page, 2)
     await until(phone.page, () => document.querySelector('[data-done="s2-1-1"]').classList.contains('on'))
     ok('E3d phone B shows the tick after loading, with no second sign-in', await phone.page.textContent('#acctBtn') === 'owner' && phone.log.planner.filter((p) => /token\?grant_type=password/.test(p)).length === 0)
-    await phone.page.reload(); await until(phone.page, () => document.querySelectorAll('#app .item').length === 132)
+    await phone.page.reload(); await ready(phone.page); await track(phone.page, 2)
     ok('E3e …and after a reload', await doneOn(phone.page, 's2-1-1') === true)
     await shot(phone, 'p0-phone-390-library-signed-in')
     allLogs.push(lap.log, phone.log)
@@ -121,7 +131,7 @@ try {
     await dev.page.click('#moveOk')
     // the Roadmap folds in the own resource and the edit, found by key
     await open(dev, 'index.html')
-    const t = await dev.page.evaluate(() => ({ yours: [...document.querySelectorAll('#app .src b.mine')].filter((b) => b.textContent === 'yours').length, edited: [...document.querySelectorAll('#app .src b.mine')].filter((b) => b.textContent === 'edited').length, editedLabel: [...document.querySelectorAll('#app .src a')].some((a) => a.textContent.startsWith('ServiceNow docs (Washington)')) }))
+    const t = await dev.page.evaluate(() => ({ yours: [...document.querySelectorAll('#lanes .src b.mine')].filter((b) => b.textContent === 'yours').length, edited: [...document.querySelectorAll('#lanes .src b.mine')].filter((b) => b.textContent === 'edited').length, editedLabel: [...document.querySelectorAll('#lanes .src a')].some((a) => a.textContent.startsWith('ServiceNow docs (Washington)')) }))
     ok('E12 the Roadmap shows the own resource and the edit (by key)', t.yours === 1 && t.edited === 1 && t.editedLabel, JSON.stringify(t))
     allLogs.push(dev.log)
     // ---------------- second device (S9): merge into Knowledge, never overwrite
@@ -153,7 +163,7 @@ try {
     const st = await dev.page.evaluate((k) => ({ session: !!localStorage.getItem(k), calls: window.__signOutCalls }), SESSION_KEY)
     ok('E6b the Planner stays signed in on this browser (its saved sign-in untouched; signOut called 0 times; no logout request)', st.session && st.calls === 0 && !dev.log.planner.some((p) => /logout/.test(p)), JSON.stringify(st))
     const w0 = dev.log.worker.length
-    await dev.page.reload(); await until(dev.page, () => document.querySelectorAll('#app .item').length === 132)
+    await dev.page.reload(); await ready(dev.page)
     ok('E6c after sign-out and a reload, the tick and the star are still on this device', await doneOn(dev.page, 's0-1-1') === true && await dev.page.evaluate(() => document.querySelector('[data-star="s0-1-1"]').classList.contains('on')))
     ok('E6d signed out of Knowledge: no owner call to the Worker after the reload', !dev.log.worker.slice(w0).some((w) => /\/v1\/(me|items)/.test(w)) && await dev.page.textContent('#acctBtn') === 'Sign in')
     // the Roadmap: the same sign-out, the same result
@@ -178,12 +188,13 @@ try {
     const dev = await h.device({ storage: seedStorage({ [SESSION_KEY]: fakeSession('owner', h.B) }) })
     dev.workerMode = 'down'
     await open(dev, 'library.html')
+    await track(dev.page, 8)
     await dev.page.click('[data-done="s8-0-1"]')
     await until(dev.page, () => !document.getElementById('syncBanner').hidden && /waiting to send/.test(document.getElementById('syncBannerText').textContent))
     const b = await dev.page.textContent('#syncBannerText')
     ok('E7 Worker unreachable: "Saved on this device; syncs when Knowledge is back." with the waiting count', /^Saved on this device; syncs when Knowledge is back\. 1 change waiting to send\.$/.test(b), b)
     await shot(dev, 'p0-laptop-1366-offline-banner')
-    await dev.page.reload(); await until(dev.page, () => document.querySelectorAll('#app .item').length === 132)
+    await dev.page.reload(); await ready(dev.page); await track(dev.page, 8)
     await until(dev.page, () => !document.getElementById('syncBanner').hidden)
     ok('E7b after a reload (still offline) the tick is still there and still waiting', await doneOn(dev.page, 's8-0-1') === true && rowsIn(h.B).length === 0)
     dev.workerMode = 'up'
@@ -217,7 +228,7 @@ try {
     await open(dev, 'library.html')
     await signInForm(dev.page, 'owner', 'pw-owner-1')
     await until(dev.page, () => /Can't reach the Planner sign-in/.test(document.getElementById('acctError').textContent))
-    ok('E13 the Planner sign-in unreachable: a plain error, the page keeps working', await dev.page.evaluate(() => document.querySelectorAll('#app .item').length) === 132)
+    ok('E13 the Planner sign-in unreachable: a plain error, the page keeps working', await dev.page.evaluate(() => document.querySelectorAll('#lib .row.item').length) > 0 && await dev.page.textContent('#sTotal') === '132')
     allLogs.push(dev.log)
   })
 
@@ -235,10 +246,11 @@ try {
     B.D.db.exec("update resources set retired = 1 where key = 's2-1-1'")
     const dev = await h.device({ storage: seedStorage({ [SESSION_KEY]: fakeSession('owner', h.B) }) })
     await open(dev, 'library.html')
-    await until(dev.page, () => document.querySelectorAll('#app .row .item').length === 131 && !!document.querySelector('.removed'))
-    const titleOf = (k) => dev.page.evaluate((key) => document.querySelector(`.row [data-done="${key}"]`)?.parentElement.querySelector('.meta a, .meta span.t')?.textContent, k)
-    ok('E10 retiring s2-1-1: 131 resources in the grid; it is listed under "Removed from the catalog" with its tick', await dev.page.evaluate(() => document.querySelector('.removed [data-done="s2-1-1"]')?.classList.contains('on')))
-    ok('E10b every other tick and note stays on its own resource (s2-1-2 keeps its note, s2-1-0 its star)', await doneOn(dev.page, 's2-1-2') === true && await noteOf(dev.page, 's2-1-2') === 'note on pytest' && await titleOf('s2-1-2') === 'pytest documentation' && await dev.page.evaluate(() => document.querySelector('.row [data-star="s2-1-0"]')?.classList.contains('on') === true), String(await titleOf('s2-1-2')))
+    await track(dev.page, 2)
+    await until(dev.page, () => document.getElementById('sTotal').textContent === '131' && !!document.querySelector('.removed [data-done="s2-1-1"]'))
+    const titleOf = (k) => dev.page.evaluate((key) => document.querySelector(`[data-key="res:${key}"]:not(.removed) .r-title`)?.textContent, k)
+    ok('E10 retiring s2-1-1: 131 resources counted; it is listed under "Removed from the catalog" with its tick', await dev.page.evaluate(() => document.querySelector('.removed [data-done="s2-1-1"]')?.classList.contains('on')))
+    ok('E10b every other tick and note stays on its own resource (s2-1-2 keeps its note, s2-1-0 its star)', await doneOn(dev.page, 's2-1-2') === true && await noteOf(dev.page, 's2-1-2') === 'note on pytest' && await titleOf('s2-1-2') === 'pytest documentation' && await dev.page.evaluate(() => document.querySelector('.row:not(.removed) [data-star="s2-1-0"]')?.classList.contains('on') === true), String(await titleOf('s2-1-2')))
     allLogs.push(dev.log)
   })
 
@@ -248,7 +260,7 @@ try {
     // the Worker unreachable, and old progress with a note on s2-1-2 (pytest). Keys keep the note on pytest;
     // positions would slide it onto the resource after.
     const tmp = fs.mkdtempSync('/tmp/kms-e10c-')
-    for (const f of ['index.html', 'library.html', 'favicon.svg', 'js', 'vendor']) if (fs.existsSync(path.join(BUILD, f))) fs.cpSync(path.join(BUILD, f), path.join(tmp, f), { recursive: true })
+    for (const f of ['index.html', 'library.html', 'favicon.svg', 'js', 'vendor', 'css', 'assets']) if (fs.existsSync(path.join(BUILD, f))) fs.cpSync(path.join(BUILD, f), path.join(tmp, f), { recursive: true })
     const cat = path.join(tmp, 'js/catalog.js')
     if (fs.existsSync(cat)) fs.writeFileSync(cat, fs.readFileSync(cat, 'utf8').split('\n').filter((l) => !l.includes('"key":"s2-1-1"')).join('\n'))
     else { const lib = path.join(tmp, 'library.html'); fs.writeFileSync(lib, fs.readFileSync(lib, 'utf8').split('\n').filter((l) => !l.includes('["pandas documentation","https://pandas.pydata.org/docs/","doc"]')).join('\n')) }
@@ -257,10 +269,11 @@ try {
       const dev = await h.device({ storage: seedStorage({ 'kms-library-v1': JSON.stringify({ added: [], marks: { 's2-1-2': { note: 'note on pytest', done: true } } }) }) })
       dev.workerMode = 'down'
       await open(dev, 'library.html')
+      await track(dev.page, 2)
       const r = await dev.page.evaluate(() => {
-        const items = [...document.querySelectorAll('#app .item')]
-        const find = (t) => items.find((i) => i.querySelector('.meta a, .meta span.t')?.textContent === t)
-        return { count: items.length, pandas: !!find('pandas documentation'), pytestNote: find('pytest documentation')?.querySelector('.note')?.textContent ?? null, notes: items.filter((i) => i.querySelector('.note')).map((i) => i.querySelector('.meta a, .meta span.t').textContent) }
+        const items = [...document.querySelectorAll('#lib .row.item')]
+        const find = (t) => items.find((i) => i.querySelector('.r-title')?.textContent === t)
+        return { count: items.length, pandas: !!find('pandas documentation'), pytestNote: find('pytest documentation')?.querySelector('.r-note')?.textContent ?? null, notes: items.filter((i) => i.querySelector('.r-note')).map((i) => i.querySelector('.r-title').textContent) }
       })
       ok('E10c a middle resource gone from the built-in catalog: the note stays on pytest, on no other resource', !r.pandas && r.pytestNote === 'note on pytest' && r.notes.length === 1, JSON.stringify(r))
       allLogs.push(dev.log)
@@ -269,7 +282,7 @@ try {
 
   // ---------------------------------------------------------------- sizes and engines
   await step('E11 sizes', async () => {
-    for (const [engine, size] of [['chromium', 1366], ['webkit', 390], ['webkit', 360], ['chromium', 360], ['webkit', 320], ['chromium', 320]]) {
+    for (const [engine, size] of [['chromium', 1366], ['chromium', 390], ['chromium', 360], ['chromium', 320], ['webkit', 1366], ['webkit', 390], ['webkit', 360], ['webkit', 320]]) {
       const h = await newHarness({ browserName: engine })
       const opts = size === 1366 ? {} : PHONE(size)
       for (const pageName of ['index.html', 'library.html']) {
@@ -303,6 +316,7 @@ try {
   })
 } finally {
   for (const h of H) { try { await h.close() } catch {} }
+  try { const { fakePlanner } = await import('./helpers/planner-fake.mjs'); await (await fakePlanner()).pdb.close() } catch {}
 }
 
 // ---------------------------------------------------------------- across every run

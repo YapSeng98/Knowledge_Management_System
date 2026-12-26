@@ -41,6 +41,8 @@ export function createApi ({ base, fetchFn = (...a) => globalThis.fetch(...a), t
     me: (token) => req('GET', '/v1/me', { token }).then((r) => r.json),
     getItems: (since, token) => req('GET', '/v1/items?since=' + encodeURIComponent(since), { token }).then((r) => r.json),
     putItems: (items, token) => req('PUT', '/v1/items', { token, body: { items } }).then((r) => r.json),
+    getPlans: (since, token) => req('GET', '/v1/plans?since=' + encodeURIComponent(since), { token }).then((r) => r.json),
+    putPlans: (plans, token) => req('PUT', '/v1/plans', { token, body: { plans } }).then((r) => r.json),
   }
 }
 
@@ -63,4 +65,16 @@ export function syncDoneText (waiting, refused) {
   if (waiting > 0) parts.push(n(waiting, 'change', 'changes') + ' still waiting to send')
   if (refused > 0) parts.push(n(refused, 'change', 'changes') + ' not accepted (kept on this device)')
   return parts.length ? parts.join(' · ') : 'Synced with Knowledge'
+}
+
+/** A change Knowledge did not accept, in plain words (the banner): the reason the Worker gave, said
+    the way the owner would say it. The change stays on this device either way. */
+export function refusedText (message, n = 1) {
+  const m = String(message || '')
+  const what = n === 1 ? 'A change was' : n + ' changes were'
+  if (/note must be text up to|data is over \d+ bytes|is too (long|big)/.test(m)) return what + ' too long for Knowledge to keep (a very long note). It stays on this device; make the note shorter and it will sync.'
+  if (/too large for Knowledge/.test(m)) return what + ' too large for Knowledge to take in one go. It stays on this device; make the note shorter and it will sync.'
+  if (/no such catalog row/.test(m)) return what + ' for a resource Knowledge no longer has. It stays on this device.'
+  if (/url must start/.test(m)) return what + ' refused because a link is not a web address (it must start with https://). It stays on this device; fix the link and it will sync.'
+  return what + ' not accepted by Knowledge (' + (m || 'not valid') + '). It stays on this device.'
 }

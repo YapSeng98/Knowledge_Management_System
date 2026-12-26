@@ -1,161 +1,104 @@
-// The Roadmap page (index.html). Same look as before. It draws the keyed catalog and folds in the
-// owner's own resources and edits from Knowledge (this device first, then the Worker), found by key.
-import { startKnowledge } from './app.js'
-import { toRoadmap, safeHref } from './catalog-view.js'
+// The Roadmap page (index.html) on Lumen: "Your plan" from the Planner (overdue, today, coming up; hidden
+// when nothing is planned), then every category with one lane per track: Foundation -> Working -> Expert as
+// three rings joined by a line that lights when the level before is done. Each lane opens its topics and
+// sources (the owner's own resources and edits included, found by key).
+import { startKnowledge, toast, itemState, progressOf } from './app.js'
+import { initDetail, initEditor } from './detail.js'
+import { localDay } from './plans.js'
+import { esc, icon, ring, segRing, catDot, paintVars, dayWords, asOfWords, plural } from './ui.js'
 
-const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
-const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-const app = document.getElementById('app')
-let CATS = []
+const $ = (id) => document.getElementById(id)
+const LEVEL = ['Foundation', 'Working', 'Expert']
+const nice = (s) => String(s).charAt(0) + String(s).slice(1).toLowerCase()
+let ctx = null; let detail = null; let first = true
+const opened = new Set()
 
-function catalogCounts () {
-  let tracks = 0; let levels = 0; let sources = 0
-  CATS.forEach((cat) => cat.tracks.forEach((tr) => {
-    tracks++
-    tr.levels.forEach((lv) => { levels++; sources += lv.s.length })
-  }))
-  return { tracks, levels, sources }
-}
-
-function animateCount (el, to, duration = 900) {
-  if (reduce) { el.textContent = to; return }
-  const from = Number(el.textContent) || 0
-  if (from === to) return
-  const t0 = performance.now()
-  function tick (now) {
-    const p = Math.min(1, (now - t0) / duration)
-    const eased = 1 - Math.pow(1 - p, 3)
-    el.textContent = Math.round(from + (to - from) * eased)
-    if (p < 1) requestAnimationFrame(tick)
+function homeLite () {
+  const box = $('homeLite')
+  const today = localDay(Date.now())
+  const rows = []; const waiting = []
+  let asOf = 0; let live = false
+  for (const it of ctx.items.map.values()) {
+    const s = itemState(ctx, it.key)
+    if (s.kind === 'waiting') { waiting.push({ it, s }); continue }
+    if (!['planned', 'partial', 'behind'].includes(s.kind)) continue
+    asOf = Math.max(asOf, s.v.asOf || 0); live = live || s.v.live
+    for (const x of s.v.sessions) if (x.state === 'o') rows.push({ it, s, x })
   }
-  requestAnimationFrame(tick)
-}
-
-function updateStats () {
-  const { tracks, levels, sources } = catalogCounts()
-  animateCount(document.getElementById('statTracks'), tracks)
-  animateCount(document.getElementById('statLevels'), levels)
-  animateCount(document.getElementById('statSources'), sources)
-  document.getElementById('statusText').textContent = `${tracks} tracks · ${sources} free sources`
-}
-
-function populateTicker () {
-  const names = CATS.flatMap((cat) => cat.tracks.map((tr) => ({ name: tr.name, accent: cat.accent })))
-  const tick = (list) => list.map((t) => `<span class="tick" style="--tick-accent:${t.accent}">${esc(t.name)}</span>`).join('')
-  document.getElementById('tickerTrack').innerHTML = tick(names) + tick(names)
-}
-
-function renderRoadmap () {
-  app.innerHTML = CATS.map((cat) => `
-    <section style="--accent:${cat.accent};--accent-line:${cat.line};--accent-text:${cat.text}">
-      <div class="cat"><b>${esc(cat.name)}</b><i>${esc(cat.note)}</i><span class="rule"></span></div>
-      ${cat.tracks.map((tr) => `
-        <div class="row">
-          <div class="label">
-            <div class="chip">${esc(tr.n)}</div>
-            <h3>${esc(tr.name)}</h3>
-            <p>${esc(tr.sub)}</p>
-          </div>
-          ${tr.levels.map((lv, i) => `
-            <div class="card" style="--i:${i}">
-              <div class="bars">${[0, 1, 2].map((k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div>
-              <ul>${lv.b.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
-              <div class="src">${lv.s.map(({ label, url, mine, edited }) => {
-                const tag = mine ? ' <b class="mine">yours</b>' : edited ? ' <b class="mine">edited</b>' : ''
-                const href = safeHref(url)
-                return href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}${tag}</a>`
-                  : `<span>${esc(label)}${tag}</span>`
-              }).join('')}</div>
-            </div>`).join('')}
-        </div>`).join('')}
-    </section>`).join('')
-
-  /* reveal on scroll */
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target) } })
-  }, { threshold: 0.15, rootMargin: '0px 0px -60px 0px' })
-  document.querySelectorAll('.row').forEach((r) => io.observe(r))
-
-  /* pointer tilt + sheen */
-  if (!reduce) {
-    document.querySelectorAll('.card').forEach((card) => {
-      card.addEventListener('pointermove', (e) => {
-        const r = card.getBoundingClientRect()
-        const px = (e.clientX - r.left) / r.width
-        const py = (e.clientY - r.top) / r.height
-        card.style.setProperty('--mx', (px * 100) + '%')
-        card.style.setProperty('--my', (py * 100) + '%')
-        card.style.transform = `translateY(-6px) rotateX(${(0.5 - py) * 7}deg) rotateY(${(px - 0.5) * 8}deg) scale(1.015)`
-      })
-      card.addEventListener('pointerleave', () => { card.style.transform = '' })
-    })
+  const byDue = (a, b) => (a.x.due < b.x.due ? -1 : a.x.due > b.x.due ? 1 : a.x.part - b.x.part)
+  const overdue = rows.filter((r) => r.x.due < today).sort(byDue)
+  const now = rows.filter((r) => r.x.due === today).sort(byDue)
+  const seen = new Set(); const next = []
+  for (const r of rows.filter((r) => r.x.due > today).sort(byDue)) { if (seen.has(r.it.key)) continue; seen.add(r.it.key); next.push(r); if (next.length >= 5) break }
+  if (!overdue.length && !now.length && !next.length && !waiting.length) { box.hidden = true; box.innerHTML = ''; return }
+  const line = (r, kind) => {
+    const when = kind === 'overdue' ? 'Was due ' + dayWords(r.x.due) : kind === 'today' ? 'Today' : dayWords(r.x.due)
+    const focus = kind !== 'next' ? `<a class="btn btn-sm" href="${esc(ctx.taskUrl(r.x.id, true))}" target="_blank" rel="noopener noreferrer">${icon('play', 'i13')}Start focus</a>` : ''
+    return `<div class="row hl-row">${segRing(r.s.v.ring, r.s.v.parts, 'r34', '', '', `${r.s.v.done} of ${r.s.v.parts} sessions`)}<div class="r-main"><button class="r-title" type="button" data-open="${esc(r.it.key)}">${esc(r.it.title)}</button>` +
+      `<div class="r-sub"><span class="${kind === 'overdue' ? 'st st--warn' : 'st st--accent'}">${kind === 'overdue' ? '▲ ' : '◷ '}${esc(when)}${r.x.start ? ' · ' + esc(r.x.start) : ''}</span>${r.s.v.parts > 1 ? `<span class="dim">·</span><span>part ${esc(r.x.part)} of ${esc(r.s.v.parts)}</span>` : ''}</div></div>` +   // one session: no "part 1 of 1" (W-2)
+      `<div class="r-end">${focus}<a class="btn btn-sm" href="${esc(ctx.taskUrl(r.x.id))}" target="_blank" rel="noopener noreferrer">Open in Planner${icon('ext', 'i13')}</a></div></div>`
   }
+  let html = `<div class="sec"><h2 class="h2">Your plan</h2><span class="src-line"><span class="live${live ? '' : ' off'}"></span>${live ? 'From your Planner' : 'Saved in Knowledge'}<span${live ? ' data-asof-live' : ''}>${asOf ? ' · ' + esc(asOfWords(asOf)) : ''}</span></span></div>`
+  if (overdue.length) html += `<div class="grp-h"><span class="lbl st--warn">Overdue · ${overdue.length}</span></div><div class="list">` + overdue.map((r) => line(r, 'overdue')).join('') + '</div>'
+  if (now.length) html += `<div class="grp-h"><span class="lbl">Today · ${now.length}</span></div><div class="list">` + now.map((r) => line(r, 'today')).join('') + '</div>'
+  if (next.length) html += '<div class="grp-h"><span class="lbl">Coming up</span></div><div class="list">' + next.map((r) => line(r, 'next')).join('') + '</div>'
+  if (waiting.length) html += `<div class="grp-h"><span class="lbl">Waiting to send · ${waiting.length}</span></div><div class="list">` + waiting.map(({ it }) => `<div class="row hl-row"><div class="r-main"><button class="r-title" type="button" data-open="${esc(it.key)}">${esc(it.title)}</button><div class="r-sub"><span class="st st--accent">◷ Waiting to send to Planner</span></div></div></div>`).join('') + '</div>'
+  box.innerHTML = html; box.hidden = false
 }
 
-/** The owner's own resources and edits (from Knowledge rows "own:<id>" and "res:<key>".edit). */
-export function withPersonalItems (baseCats, rows) {
-  const edits = new Map(); const added = []
-  for (const { key, data } of rows) {
-    if (key.startsWith('res:') && data.edit) edits.set(key.slice(4), data.edit)
-    if (key.startsWith('own:')) added.push({ id: key.slice(4), title: data.title || 'Untitled', url: data.url ?? null, skill: data.skill || '', cat: Number.isInteger(data.cat) ? data.cat : 0, level: Number.isInteger(data.level) ? data.level : 0 })
-  }
-  added.sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)))
-  const cloned = baseCats.map((cat) => ({
-    ...cat,
-    tracks: cat.tracks.map((tr) => ({
-      ...tr,
-      levels: tr.levels.map((lv) => ({
-        b: lv.b.slice(),
-        s: lv.s.map(({ key, label, url }) => {
-          const ov = edits.get(key)
-          return ov
-            ? { label: ov.title || label, url: 'url' in ov ? ov.url : url, edited: true, moveTo: { cat: Number.isInteger(ov.cat) ? ov.cat : null, skill: ov.skill || null, level: Number.isInteger(ov.level) ? ov.level : null } }
-            : { label, url }
-        }),
-      })),
-    })),
-  }))
-
-  // an edit that changed skill/level relocates the source, as the Library does
-  const relocations = []
-  cloned.forEach((cat) => cat.tracks.forEach((tr) => tr.levels.forEach((lv, li) => {
-    lv.s = lv.s.filter((entry) => {
-      if (!entry.moveTo) return true
-      const m = entry.moveTo
-      const sameSpot = (m.cat === null || cat.id === m.cat) && (m.skill === null || tr.name === m.skill) && (m.level === null || li === m.level)
-      if (sameSpot) return true
-      relocations.push({ entry, from: { cat, tr, li } })
-      return false
-    })
-  })))
-  relocations.forEach(({ entry, from }) => {
-    const m = entry.moveTo
-    const targetCat = m.cat === null ? from.cat : cloned.find((c) => c.id === m.cat)
-    const targetTrack = targetCat && targetCat.tracks.find((t) => t.name === (m.skill === null ? from.tr.name : m.skill))
-    const lvl = m.level === null ? from.li : m.level
-    const dest = targetTrack && targetTrack.levels[lvl] ? targetTrack.levels[lvl] : from.tr.levels[from.li] // nowhere to go: stays where it was
-    dest.s.push({ label: entry.label, url: entry.url, edited: true })
-  })
-
-  added.forEach((a) => {
-    const cat = cloned.find((c) => c.id === a.cat) || cloned[0]
-    if (!cat) return
-    let tr = cat.tracks.find((t) => t.name === a.skill)
-    if (!tr) {
-      tr = { n: '+', name: a.skill, sub: 'your own track', custom: true, levels: [{ b: [], s: [] }, { b: [], s: [] }, { b: [], s: [] }] }
-      cat.tracks.push(tr)
+function draw (c) {
+  ctx = c
+  const { C, map } = ctx.items
+  const all = [...map.values()].filter((it) => !it.retired)
+  const prog = (it) => progressOf(itemState(ctx, it.key))
+  const pct = (l) => (l.length ? Math.floor(l.reduce((a, it) => a + prog(it), 0) / l.length) : 0)
+  const topics = ctx.catalog.topics.filter((t) => !t.retired).sort((a, b) => a.track - b.track || a.level - b.level || a.pos - b.pos)
+  const labels = new Map(ctx.catalog.resources.map((r) => ['res:' + r.key, r.label || r.title]))
+  const sources = C.tracks.reduce((n, t) => n + t.L.reduce((m, l) => m + l.length, 0), 0)
+  $('statusText').textContent = `${C.tracks.length} tracks · beginner to expert · ${sources} free sources`
+  homeLite()
+  let html = ''
+  for (const k of C.cats) {
+    const ts = C.tracks.filter((t) => t.cat === k.id)
+    if (!ts.length) continue
+    html += `<section class="panel cat"><div class="cat-h">${catDot(k.accent)}<span class="h2 cat-name">${esc(nice(k.name))}</span><span class="meta">${esc(k.note)}</span></div>`
+    for (const t of ts) {
+      const items = all.filter((it) => it.track === t.id)
+      const lv = [0, 1, 2].map((li) => pct(items.filter((it) => it.level === li)))
+      const tp = pct(items)
+      const id = String(t.id)
+      html += `<div class="lane"><div class="ln-name"><a class="ln-t" href="./library.html#/track/${t.id}">${esc(t.name)}</a><div class="meta">${esc(t.sub)} · ${tp}%</div></div>` +
+        '<div class="ln-path">' + lv.map((p, i) => (i ? `<span class="conn${lv[i - 1] === 100 ? ' lit' : ''}" aria-hidden="true"></span>` : '') +
+          `<a class="node" href="./library.html#/track/${t.id}" aria-label="${esc(t.name + ' · ' + LEVEL[i] + ' ' + p + '%')}">${ring(p, 'r40', `<b>${p === 100 ? '✓' : p}</b>`, p === 100 ? 'ring--glow' : '', LEVEL[i] + ' ' + p + '%')}<span class="nl">${LEVEL[i]}</span></a>`).join('') + '</div>' +
+        `<details class="ln-more" data-track="${id}"${opened.has(id) ? ' open' : ''}><summary>${icon('down', 'i16')}Topics and sources</summary><div class="ln-levels">` +
+        [0, 1, 2].map((li) => {
+          const tp2 = topics.filter((x) => x.track === t.id && x.level === li)
+          const src = items.filter((it) => it.level === li).sort((a, b) => a.pos - b.pos)
+          return `<div class="ln-lv"><span class="lbl">${LEVEL[li]}</span><ul>${tp2.map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul><div class="src">` + src.map((it) => {
+            const label = it.mine || it.edited ? it.title : (labels.get(it.key) || it.title)
+            const tag = it.mine ? ' <b class="mine">yours</b>' : it.edited ? ' <b class="mine">edited</b>' : ''
+            return it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(label)}${tag}</a>` : `<span>${esc(label)}${tag}</span>`
+          }).join('') + '</div></div>'
+        }).join('') + '</div></details></div>'
     }
-    if (!tr.levels[a.level]) return
-    tr.levels[a.level].s.push({ label: a.title, url: a.url, mine: true })
-  })
-  return cloned
+    html += '</section>'
+  }
+  // own resources whose track is not in the catalog
+  const own = all.filter((it) => it.track === null)
+  if (own.length) html += `<section class="panel cat"><div class="cat-h"><span class="h2 cat-name">Your own track</span><span class="meta">resources you added</span></div><div class="lane"><div class="src own-src">${own.map((it) => it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.title)} <b class="mine">yours</b></a>` : `<span>${esc(it.title)} <b class="mine">yours</b></span>`).join('')}</div></div></section>`
+  $('lanes').innerHTML = html
+  paintVars($('lanes')); paintVars($('homeLite'))
+  if (first) { for (const r of $('lanes').querySelectorAll('.ring')) r.classList.add('fill') }
+  first = false
+  detail?.refresh()
+  document.body.dataset.ready = '1'
 }
 
-function draw (ctx) {
-  CATS = withPersonalItems(toRoadmap(ctx.catalog), ctx.store.list())
-  renderRoadmap()
-  updateStats()
-  populateTicker()
-}
+document.addEventListener('toggle', (e) => { const d = e.target; if (d.matches?.('details.ln-more')) { if (d.open) opened.add(d.dataset.track); else opened.delete(d.dataset.track) } }, true)
+document.addEventListener('click', (e) => { const t = e.target.closest('[data-open]'); if (t && ctx) detail.open(t.dataset.open) })
 
-startKnowledge({ draw }).catch((e) => console.error('Knowledge could not start:', e))
+startKnowledge({
+  draw: (c) => { if (!detail) { ctx = c; detail = initDetail(c); initEditor(c) } draw(c) },
+  route: (key) => detail.open(key),
+}).catch((e) => { console.error('Knowledge could not start:', e); toast('Knowledge could not start: ' + (e?.message || e), { warn: true }) })
+export { plural }

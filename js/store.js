@@ -13,9 +13,14 @@
 // - Clocks: edit times are in the Worker's time (this device's clock + the offset /v1/me measured), and
 //   never more than 2 minutes past it, so a device with a fast clock can't make an older edit win. A
 //   Worker copy's times are capped at its server_at + 2 minutes when merged (the Worker's own skew rule).
+//   An edit made before this device ever measured the Worker's clock is marked (row.uc = its groups);
+//   once the offset is known, those stamps move by it (P1: a fast clock can't win once before /v1/me).
+// - Tabs: every local write carries the lv it read (blv). IndexedDB writes it only if the row there still
+//   has that lv (compare and swap, in one readwrite transaction); otherwise the edit is made again on the
+//   newer row, so two tabs changing one row at the same instant both keep their change (P1).
 
 export const GROUP_OF = {
-  done: 'done', doneAt: 'done', star: 'star', starAt: 'star', note: 'note', noteAt: 'note', edit: 'edit',
+  done: 'done', doneAt: 'done', doneVia: 'done', star: 'star', starAt: 'star', note: 'note', noteAt: 'note', edit: 'edit',
   title: 'own', url: 'own', type: 'own', skill: 'own', cat: 'own', level: 'own',
 }
 export const groupOf = (f) => GROUP_OF[f] || f // a field the page doesn't know yet is its own group
@@ -97,6 +102,10 @@ export function applyEdit (data, mutate, now) {
 // ---------- where rows are kept on this device ----------
 /** Did another tab save this row after the copy we are about to write? */
 const newerLv = (saved, row) => !!saved && (Number(saved.lv) || 0) > (Number(row.lv) || 0)
+/** A row written with blv (the lv it read) is written only if the saved row still has that lv. Other
+    writes (sync results, which keep the row's lv) keep the old rule: a later write is never replaced. */
+const clash = (saved, row) => ('blv' in row ? (Number(saved?.lv) || 0) !== (Number(row.blv) || 0) : newerLv(saved, row))
+const bare = (row) => { const { blv, ...r } = row; return r }
 
 /** In memory only (tests, or a browser that blocks storage: then the page says nothing persists). */
 export function memoryAdapter () {
@@ -107,7 +116,7 @@ export function memoryAdapter () {
     async get (key) { const r = items.get(key); return r ? structuredClone(r) : null },
     async putRows (rows) { // same rule as IndexedDB: a row saved later (higher lv) is kept and returned
       const kept = []
-      for (const r of rows) { const cur = items.get(r.key); if (newerLv(cur, r)) kept.push(structuredClone(cur)); else items.set(r.key, structuredClone(r)) }
+      for (const r of rows) { const cur = items.get(r.key); if (clash(cur, r)) { if (cur) kept.push(structuredClone(cur)) } else items.set(r.key, structuredClone(bare(r))) }
       return kept
     },
     async getMeta (k) { return meta.has(k) ? structuredClone(meta.get(k)) : null },
@@ -152,7 +161,7 @@ export function idbAdapter (name) {
       if (!left) { resolve(kept); return }
       for (const r of rows) {
         const g = s.get(r.key)
-        g.onsuccess = () => { if (newerLv(g.result, r)) kept.push(g.result); else s.put(r); if (--left === 0) resolve(kept) }
+        g.onsuccess = () => { if (clash(g.result, r)) { if (g.result) kept.push(g.result) } else s.put(bare(r)); if (--left === 0) resolve(kept) }
         g.onerror = () => reject(g.error)
       }
     })),
@@ -191,6 +200,7 @@ export class Store {
     this.owner = null
     this.offset = 0 // the Worker's clock minus this device's (ms), measured at /v1/me and kept
     this.checked = false // /v1/me done for this page load
+    this.clockKnown = false // this device has measured the Worker's clock at least once (meta "clock")
     this.listeners = new Set()
     this.syncing = null
     this.queue = Promise.resolve()
@@ -205,7 +215,9 @@ export class Store {
     for (const r of await this.adapter.getAll()) this.rows.set(r.key, r)
     this.cursor = Number(await this.adapter.getMeta('cursor')) || 0
     this.owner = await this.adapter.getMeta('owner')
-    this.offset = Number(await this.adapter.getMeta('clock')) || 0
+    const clock = await this.adapter.getMeta('clock')
+    this.offset = Number(clock) || 0
+    this.clockKnown = clock !== null && clock !== undefined
     return this
   }
 
@@ -214,7 +226,9 @@ export class Store {
     const all = await this.adapter.getAll()
     this.rows = new Map(all.map((r) => [r.key, r]))
     this.cursor = Number(await this.adapter.getMeta('cursor')) || 0
-    this.offset = Number(await this.adapter.getMeta('clock')) || 0
+    const clock = await this.adapter.getMeta('clock')
+    this.offset = Number(clock) || 0
+    this.clockKnown = clock !== null && clock !== undefined
     this.emit('data')
   }
 
@@ -232,6 +246,8 @@ export class Store {
   /** Save rows on this device. A row another tab saved later is kept (never overwritten) and taken here. */
   async persist (rows) {
     const kept = (await this.adapter.putRows(rows)) || []
+    const lost = new Set(kept.map((k) => k.key))
+    for (const r of rows) if (!lost.has(r.key) && 'blv' in r) this.rows.set(r.key, bare(r))
     for (const k of kept) this.rows.set(k.key, k)
     if (this.channel) { try { this.channel.postMessage({ t: 'rows' }) } catch {} }
     if (kept.length) this.emit('data')
@@ -246,23 +262,48 @@ export class Store {
   /** One local change at a time (two quick taps on one box must give two changes, not one). */
   serial (fn) { const p = this.queue.then(fn, fn); this.queue = p.catch(() => {}); return p }
   async editManyNow (list) {
-    const now = this.now(); const t = this.serverNow(); const changed = []
-    for (const { key, mutate, deleted } of list) {
-      const fresh = (await this.adapter.get(key)) || this.rows.get(key) || { key, data: {}, deleted: false, rev: 0, lv: 0 }
-      const mem = this.rows.get(key)
-      const cur = mem && (mem.lv || 0) > (fresh.lv || 0) ? mem : fresh // the latest write, from this tab or another
-      let data = applyEdit(cur.data, mutate || (() => {}), t)
+    return this.writeLoop(list.map((e) => ({ key: e.key, make: (cur, now, t) => {
+      const before = cur.data || {}
+      let data = applyEdit(before, e.mutate || (() => {}), t)
       let del = !!cur.deleted
-      if (deleted !== undefined && deleted !== del) {
-        del = deleted
+      if (e.deleted !== undefined && e.deleted !== del) {
+        del = e.deleted
         data = { ...data, ft: { ...(data.ft || {}), del: stampAfter(data.ft?.del, t) } }
       }
-      if (canon(data) === canon(cur.data) && del === !!cur.deleted) continue
-      const row = { ...cur, key, data, deleted: del, edited_at: t, dirty: true, lv: nextLv(cur.lv, now), error: null }
-      this.rows.set(key, row); changed.push(row)
+      if (canon(data) === canon(before) && del === !!cur.deleted) return null
+      const row = { ...cur, key: e.key, data, deleted: del, edited_at: t, dirty: true, lv: nextLv(cur.lv, now), error: null }
+      if (!this.clockKnown) { // stamped with this device's own clock: moved by the offset once it is known
+        const uc = { ...(cur.uc || {}) }
+        for (const [g, v] of Object.entries(data.ft || {})) if (v !== before.ft?.[g]) uc[g] = 1
+        row.uc = uc
+      }
+      return row
+    } })))
+  }
+  /**
+   * Write rows read fresh from this device's store: make(cur, now, serverNow) returns the new row or null.
+   * A row another tab wrote in between (its lv moved) is read again and made again, so no change is lost.
+   */
+  async writeLoop (todo) {
+    let total = 0
+    for (let round = 0; round < 10 && todo.length; round++) {
+      const now = this.now(); const t = this.serverNow(); const changed = []; const byKey = new Map()
+      for (const e of todo) {
+        const fresh = await this.adapter.get(e.key)
+        const cur = fresh || this.rows.get(e.key) || { key: e.key, data: {}, deleted: false, rev: 0, lv: 0 }
+        const row = e.make(cur, now, t)
+        if (!row) continue
+        row.blv = fresh ? Number(fresh.lv) || 0 : 0
+        changed.push(row); byKey.set(e.key, e)
+      }
+      if (!changed.length) break
+      const kept = await this.persist(changed)
+      const lost = new Set(kept.map((k) => k.key))
+      total += changed.length - lost.size
+      todo = [...lost].map((k) => byKey.get(k))
     }
-    if (changed.length) { await this.persist(changed); this.emit('data') }
-    return changed.length
+    if (total) this.emit('data')
+    return total
   }
   edit (key, mutate, deleted) { return this.editMany([{ key, mutate, deleted }]) }
 
@@ -272,21 +313,26 @@ export class Store {
    */
   fillGaps (items) { return this.serial(() => this.fillGapsNow(items)) }
   async fillGapsNow (items) {
-    const changed = []
-    for (const it of items) {
-      const cur = this.rows.get(it.key)
-      if (!cur) {
-        const row = { key: it.key, data: it.data, deleted: false, rev: 0, edited_at: this.now(), dirty: true, lv: nextLv(0, this.now()), error: null }
-        this.rows.set(it.key, row); changed.push(row); continue
-      }
+    return this.writeLoop(items.map((it) => ({ key: it.key, make: (cur, now) => {
+      if (!cur.lv && !cur.rev && !Object.keys(cur.data || {}).length) return { key: it.key, data: it.data, deleted: false, rev: 0, edited_at: now, dirty: true, lv: nextLv(0, now), error: null }
       const m = mergeRows({ data: it.data, deleted: false }, cur)
-      if (!m.same) {
-        const row = { ...cur, data: m.data, deleted: m.deleted, edited_at: this.now(), dirty: true, lv: nextLv(cur.lv, this.now()), error: null }
-        this.rows.set(it.key, row); changed.push(row)
-      }
-    }
-    if (changed.length) { await this.persist(changed); this.emit('data') }
-    return changed.length
+      if (m.same) return null
+      return { ...cur, data: m.data, deleted: m.deleted, edited_at: now, dirty: true, lv: nextLv(cur.lv, now), error: null }
+    } })))
+  }
+
+  /** Edits stamped before this device knew the Worker's clock: move their stamps by the offset (capped at
+      now + 2 minutes), so a fast or slow device clock can't decide which edit wins (P1, known limit C5). */
+  rebaseUnclocked () {
+    const keys = [...this.rows.values()].filter((r) => r.uc && Object.keys(r.uc).length).map((r) => r.key)
+    if (!keys.length) return 0
+    return this.writeLoop(keys.map((key) => ({ key, make: (cur, now, t) => {
+      if (!cur.uc || !Object.keys(cur.uc).length) return null
+      const ft = { ...(cur.data?.ft || {}) }
+      for (const g of Object.keys(cur.uc)) if (Number.isFinite(Number(ft[g]))) ft[g] = Math.min(Number(ft[g]) + this.offset, t + SKEW_MAX)
+      const { uc, ...rest } = cur
+      return { ...rest, data: { ...cur.data, ft }, lv: nextLv(cur.lv, now) }
+    } })))
   }
 
   /** Take a row from the Worker: replace a clean row, merge into a changed one. */
@@ -337,7 +383,7 @@ export class Store {
         const t0 = this.now()
         const me = await run((t) => this.api.me(t))
         const t1 = this.now()
-        if (Number.isFinite(me.server_time)) { this.offset = Math.round(me.server_time - (t0 + t1) / 2); await this.adapter.setMeta('clock', this.offset) }
+        if (Number.isFinite(me.server_time)) { this.offset = Math.round(me.server_time - (t0 + t1) / 2); await this.adapter.setMeta('clock', this.offset); this.clockKnown = true }
         if (this.owner && me.user && this.owner !== me.user) {
           const e = new Error('This device\'s Knowledge copy belongs to another account'); e.code = 'other_owner'; throw e
         }
@@ -345,9 +391,10 @@ export class Store {
         if (me.cursor && Number(me.cursor.items) < this.cursor) { this.cursor = 0; await this.adapter.setMeta('cursor', 0) } // the database was rebuilt: pull everything again
         this.checked = true
       }
+      if (this.clockKnown) await this.rebaseUnclocked() // edits made here (or in another tab) before the clock was known
       // 1. send (a few rounds: a conflict merges and goes again)
       for (let round = 0; round < 5; round++) {
-        const dirty = [...this.rows.values()].filter((r) => r.dirty && !r.error)
+        const dirty = [...this.rows.values()].filter((r) => r.dirty && !r.error && !(r.uc && Object.keys(r.uc).length))
         if (!dirty.length) break
         // batches of at most 100 rows and PUT_BYTES bytes as sent (UTF-8: a Chinese character is 3 bytes)
         const chunks = []; let cur = []; let size = PUT_WRAP

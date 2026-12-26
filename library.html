@@ -1,380 +1,148 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://lively-cloud-d5df.yapharden13.workers.dev https://rleqtargnhpsojfpegtf.supabase.co wss://rleqtargnhpsojfpegtf.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src https://lively-cloud-d5df.yapharden13.workers.dev https://rleqtargnhpsojfpegtf.supabase.co wss://rleqtargnhpsojfpegtf.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>Resource library — Knowledge Management System</title>
+<meta name="color-scheme" content="dark light">
+<title>Library · Knowledge</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-:root{
-  --bg:#0A0A0C;
-  --surface:rgba(255,255,255,0.028);
-  --surface-2:rgba(255,255,255,0.045);
-  --line:rgba(255,255,255,0.075);
-  --line-2:rgba(255,255,255,0.13);
-  --ink:#F4F3F1;
-  --ink-2:#A8A69F;
-  --ink-3:#6F6D67;
-  --radius:14px;
-  --measure:60ch;
-  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-}
-*{box-sizing:border-box;}
-html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);
-  font-size:15px;line-height:1.6;font-feature-settings:"cv05","ss01";
-  -webkit-font-smoothing:antialiased;overflow-x:hidden;}
-
-/* ambient: one restrained wash, plus a hairline grid */
-.glow{position:fixed;top:-40vmax;left:50%;transform:translateX(-50%);
-  width:140vmax;height:80vmax;z-index:0;pointer-events:none;opacity:.5;
-  background:radial-gradient(50% 50% at 50% 50%, rgba(120,112,214,0.16), rgba(44,190,143,0.06) 45%, transparent 70%);
-  filter:blur(20px);animation:sway 40s ease-in-out infinite alternate;}
-@keyframes sway{from{transform:translateX(-52%) scale(1);}to{transform:translateX(-48%) scale(1.06);}}
-.grain{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.5;
-  background-image:linear-gradient(rgba(255,255,255,.014) 1px,transparent 1px),
-                   linear-gradient(90deg,rgba(255,255,255,.014) 1px,transparent 1px);
-  background-size:56px 56px;
-  mask-image:radial-gradient(80% 60% at 50% 0%,#000,transparent 75%);}
-
-/* top bar */
-.topbar{position:sticky;top:0;z-index:40;border-bottom:1px solid var(--line);
-  background:rgba(10,10,12,0.72);backdrop-filter:saturate(150%) blur(14px);}
-.tinner{max-width:1440px;margin:0 auto;padding:0 32px;height:58px;
-  display:flex;align-items:center;gap:26px;}
-.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);
-  font-size:13.5px;font-weight:600;letter-spacing:-0.1px;white-space:nowrap;}
-.mark{width:18px;height:18px;border-radius:5px;flex:0 0 auto;
-  background:linear-gradient(135deg,#8F86F0,#2CBE8F 55%,#E2703F);
-  box-shadow:0 0 0 1px rgba(255,255,255,.14) inset;}
-.navlinks{display:flex;gap:2px;}
-.navlinks a{font-size:13px;text-decoration:none;color:var(--ink-3);padding:7px 13px;
-  border-radius:8px;transition:.18s;}
-.navlinks a:hover{color:var(--ink);background:var(--surface-2);}
-.navlinks a.on{color:var(--ink);background:var(--surface-2);font-weight:500;}
-.status{margin-left:auto;font-size:12px;color:var(--ink-3);display:flex;align-items:center;gap:8px;white-space:nowrap;}
-.led{width:6px;height:6px;border-radius:50%;background:#2CBE8F;box-shadow:0 0 8px #2CBE8F;flex:0 0 auto;}
-.led.warn{background:#D9A036;box-shadow:0 0 8px #D9A036;}
-.led.cloud{background:#8F86F0;box-shadow:0 0 8px #8F86F0;}
-.who{background:none;border:1px solid var(--line);color:var(--ink-3);font-size:12px;padding:6px 12px;
-  border-radius:8px;margin-left:14px;flex:0 0 auto;white-space:nowrap;}
-.who:hover{color:var(--ink);border-color:var(--line-2);}
-.who.on{color:var(--ink);border-color:var(--accent-line,var(--line-2));}
-
-.wrap{position:relative;z-index:1;max-width:1440px;margin:0 auto;padding:0 32px 110px;}
-
-/* hero */
-.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:48px;align-items:end;
-  padding:64px 0 34px;border-bottom:1px solid var(--line);}
-.eyebrow{font-size:11px;font-weight:600;letter-spacing:1.9px;text-transform:uppercase;
-  color:var(--ink-3);margin-bottom:16px;animation:rise .7s cubic-bezier(.2,.7,.3,1) both;}
-h1{font-size:clamp(28px,3.3vw,42px);font-weight:600;letter-spacing:-1px;line-height:1.12;
-  margin:0 0 16px;animation:rise .7s .05s cubic-bezier(.2,.7,.3,1) both;}
-.lede{font-size:16px;color:var(--ink-2);margin:0;max-width:var(--measure);line-height:1.65;
-  animation:rise .7s .1s cubic-bezier(.2,.7,.3,1) both;}
-@keyframes rise{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:none;}}
-.stats{display:flex;gap:34px;padding-bottom:5px;animation:rise .7s .16s cubic-bezier(.2,.7,.3,1) both;}
-.stat b{display:block;font-size:26px;font-weight:600;letter-spacing:-0.6px;line-height:1.1;
-  font-variant-numeric:tabular-nums;}
-.stat span{display:block;font-size:11px;letter-spacing:1.3px;text-transform:uppercase;color:var(--ink-3);margin-top:5px;}
-
-/* controls */
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:26px;}
-input,select,textarea{font-family:inherit;font-size:13.5px;color:var(--ink);
-  background:var(--surface-2);border:1px solid var(--line);border-radius:9px;
-  padding:9px 12px;outline:none;transition:.18s;}
-input::placeholder{color:var(--ink-3);}
-input:focus,select:focus,textarea:focus{border-color:var(--line-2);background:rgba(255,255,255,.06);}
-select option{background:#141416;color:var(--ink);}
-input[type=search]{flex:1;min-width:220px;}
-button{font-family:inherit;font-size:13.5px;border-radius:9px;padding:9px 14px;cursor:pointer;
-  border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);transition:.18s;}
-button:hover{color:var(--ink);border-color:var(--line-2);}
-button.primary{background:var(--ink);color:#0A0A0C;border-color:var(--ink);font-weight:600;}
-button.primary:hover{background:#fff;}
-button.ghost{background:none;border-color:transparent;padding:5px 8px;color:var(--ink-3);}
-button.ghost:hover{color:var(--ink);background:var(--surface-2);}
-.pills{display:flex;gap:4px;flex-wrap:wrap;background:var(--surface);padding:3px;border-radius:11px;border:1px solid var(--line);}
-.pill{font-size:12.5px;padding:6px 12px;border-radius:8px;border:1px solid transparent;
-  background:none;cursor:pointer;color:var(--ink-3);transition:.18s;}
-.pill:hover{color:var(--ink);}
-.pill.on{background:var(--surface-2);color:var(--ink);border-color:var(--line);font-weight:500;}
-
-.addbox{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
-  padding:16px;margin-top:12px;display:none;}
-.addbox.open{display:block;animation:rise .3s cubic-bezier(.2,.7,.3,1) both;}
-.grid5{display:grid;grid-template-columns:2fr 2fr 1.3fr 1fr 1fr;gap:8px;margin-bottom:8px;}
-.row2{display:flex;gap:8px;}.row2 input{flex:1;}
-
-.summary{display:flex;gap:22px;flex-wrap:wrap;align-items:center;padding:14px 18px;margin-top:14px;
-  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
-  font-size:13px;color:var(--ink-2);}
-.summary b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;}
-.track{flex:1;min-width:170px;height:5px;border-radius:4px;background:rgba(255,255,255,.07);overflow:hidden;}
-.track i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#8F86F0,#2CBE8F);
-  transition:width .6s cubic-bezier(.2,.7,.3,1);}
-
-/* sticky level headings */
-.levels{display:grid;grid-template-columns:196px repeat(3,1fr);gap:16px;margin:38px 0 0;
-  position:sticky;top:58px;z-index:20;padding:14px 0 12px;
-  background:linear-gradient(to bottom,var(--bg) 68%,transparent);}
-.lv{font-size:11px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--ink-2);}
-.lv span{display:block;font-weight:400;font-size:12px;letter-spacing:0;text-transform:none;
-  color:var(--ink-3);margin-top:4px;}
-
-/* sections */
-section{margin-top:40px;}
-.cat{display:flex;align-items:center;gap:14px;margin:0 0 20px;}
-.cat b{font-size:11px;font-weight:600;letter-spacing:1.9px;text-transform:uppercase;color:var(--accent);}
-.cat i{font-style:normal;font-size:12.5px;color:var(--ink-3);white-space:nowrap;}
-.cat .rule{flex:1;height:1px;background:linear-gradient(90deg,var(--accent-line),transparent);}
-
-/* rows */
-.row{display:grid;grid-template-columns:196px repeat(3,1fr);gap:16px;margin-bottom:16px;perspective:1600px;}
-.label{padding-top:2px;}
-.chip{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;
-  font-size:13px;font-weight:600;color:#fff;background:var(--accent);
-  font-variant-numeric:tabular-nums;
-  box-shadow:0 4px 14px -6px var(--accent), inset 0 1px 0 rgba(255,255,255,.25);
-  transition:transform .3s cubic-bezier(.2,.7,.3,1);}
-.row:hover .chip{transform:translateY(-2px);}
-.label h3{font-size:15.5px;font-weight:600;margin:13px 0 4px;line-height:1.3;letter-spacing:-0.2px;}
-.label p{font-size:12px;color:var(--ink-3);margin:0 0 10px;line-height:1.45;}
-.mini{width:70px;height:4px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;}
-.mini i{display:block;height:100%;background:var(--accent);transition:width .5s;}
-.label .n{font-size:11px;color:var(--ink-3);margin-top:6px;display:block;font-variant-numeric:tabular-nums;}
-
-/* cards */
-.card{position:relative;border-radius:var(--radius);padding:16px 16px 14px;
-  background:var(--surface);border:1px solid var(--line);transform-style:preserve-3d;overflow:hidden;
-  box-shadow:0 1px 0 rgba(255,255,255,.03) inset;
-  transition:transform .3s cubic-bezier(.2,.7,.3,1), box-shadow .3s, border-color .3s, background .3s;
-  opacity:0;}
-.row.in .card{animation:cardIn .55s cubic-bezier(.2,.7,.3,1) both;animation-delay:calc(var(--i) * 80ms);}
-@keyframes cardIn{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:none;}}
-.card::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .3s;
-  background:radial-gradient(240px 240px at var(--mx,50%) var(--my,50%), rgba(255,255,255,.055), transparent 65%);}
-.card:hover{background:var(--surface-2);border-color:var(--accent-line);
-  box-shadow:0 1px 0 rgba(255,255,255,.05) inset, 0 20px 40px -30px rgba(0,0,0,1);}
-.card:hover::after{opacity:1;}
-
-.bars{display:flex;gap:3px;margin-bottom:13px;}
-.bars i{height:2px;border-radius:2px;background:rgba(255,255,255,.1);flex:1;transform-origin:left;}
-.bars i.on{background:var(--accent);opacity:.85;}
-
-/* roadmap card body */
-.card ul{list-style:none;margin:0 0 14px;padding:0;}
-.card li{position:relative;padding-left:15px;font-size:13.5px;line-height:1.5;color:#DEDCD7;margin-bottom:8px;}
-.card li::before{content:"";position:absolute;left:0;top:8px;width:4px;height:4px;border-radius:50%;background:var(--accent);opacity:.8;}
-.src{border-radius:10px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.045);padding:11px 12px;}
-.src a,.src span{display:block;font-size:11.5px;line-height:1.6;color:var(--ink-3);text-decoration:none;
-  word-break:break-word;transition:.18s;}
-.src a:hover{color:var(--accent-text);}
-
-/* library card body */
-.item{display:flex;align-items:flex-start;gap:9px;padding:7px 0;position:relative;z-index:2;}
-.item+.item{border-top:1px solid rgba(255,255,255,.045);}
-.box{width:15px;height:15px;border-radius:4px;border:1.5px solid rgba(255,255,255,.22);
-  cursor:pointer;flex:0 0 auto;margin-top:3px;position:relative;transition:.15s;}
-.box:hover{border-color:var(--accent);}
-.box.on{background:var(--accent);border-color:var(--accent);}
-.box.on::after{content:"";position:absolute;left:4px;top:.5px;width:4px;height:8.5px;
-  border:solid #fff;border-width:0 2px 2px 0;transform:rotate(42deg);}
-.meta{flex:1;min-width:0;}
-.meta a,.meta span.t{font-size:13px;line-height:1.5;color:#DEDCD7;text-decoration:none;word-break:break-word;transition:.18s;}
-.meta a:hover{color:var(--accent-text);}
-.item.done .meta a,.item.done .meta span.t{color:var(--ink-3);text-decoration:line-through;}
-.tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:3px;}
-.tag{font-size:10px;letter-spacing:.4px;padding:2px 7px;border-radius:5px;background:rgba(255,255,255,.06);color:var(--ink-3);}
-.tag.mine{background:var(--accent-line);color:var(--accent-text);}
-.note{font-size:11.5px;color:var(--ink-2);margin-top:4px;font-style:italic;}
-.star{font-size:13px;line-height:1;color:rgba(255,255,255,.14);background:none;border:none;padding:3px;cursor:pointer;transition:.18s;}
-.star:hover{color:rgba(255,255,255,.45);}
-.star.on{color:#D9A036;}
-.none{font-size:12px;color:var(--ink-3);padding:5px 0;}
-
-/* overlays */
-.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(16px);z-index:60;
-  background:#F4F3F1;color:#0A0A0C;padding:10px 18px;border-radius:9px;font-size:13px;font-weight:500;
-  opacity:0;pointer-events:none;transition:.22s;box-shadow:0 20px 40px -20px rgba(0,0,0,.9);}
-.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
-dialog{border:1px solid var(--line-2);border-radius:16px;padding:24px;max-width:680px;width:92%;
-  background:#141416;color:var(--ink);box-shadow:0 40px 80px -30px rgba(0,0,0,1);}
-dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(2px);}
-dialog h3{margin:0 0 12px;font-size:17px;font-weight:600;letter-spacing:-0.3px;}
-dialog p{font-size:13px;color:var(--ink-2);margin:0 0 12px;line-height:1.65;}
-dialog ol{font-size:13px;color:var(--ink-2);line-height:1.75;padding-left:20px;margin:0 0 14px;}
-dialog code{background:rgba(255,255,255,.07);padding:1px 6px;border-radius:4px;font-size:12px;}
-dialog textarea{width:100%;height:290px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.55;}
-dialog input{width:100%;margin-bottom:8px;}
-dialog .status{margin:0 0 14px;font-size:12.5px;padding:10px 12px;border-radius:9px;
-  background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2);display:block;}
-.dlgbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap;}
-
-footer{margin-top:70px;padding-top:26px;border-top:1px solid var(--line);
-  font-size:12.5px;color:var(--ink-3);line-height:1.75;max-width:var(--measure);}
-
-@media(max-width:1000px){
-  .levels{display:none;}
-  .row{grid-template-columns:1fr;gap:10px;}
-  .label{padding-top:8px;}
-  .hero{grid-template-columns:1fr;gap:26px;padding:40px 0 28px;}
-  .stats{gap:26px;}
-  .tinner,.wrap{padding-left:18px;padding-right:18px;}
-  .grid5{grid-template-columns:1fr 1fr;}
-  .tinner{flex-wrap:wrap;height:auto;gap:10px;padding-top:12px;padding-bottom:12px;}
-}
-@media(max-width:480px){
-  .grid5{grid-template-columns:1fr;}
-}
-/* sync banner (Knowledge v2): only when something needs saying */
-.syncbar{position:relative;z-index:30;display:flex;align-items:center;gap:12px;justify-content:center;flex-wrap:wrap;
-  padding:9px 18px;font-size:12.5px;color:#F0C169;background:rgba(217,160,54,0.10);border-bottom:1px solid rgba(217,160,54,0.28);
-  backdrop-filter:blur(10px);text-align:center;}
-.syncbar[hidden]{display:none;}
-.syncbar button{font-size:12px;padding:4px 10px;color:#F0C169;border-color:rgba(217,160,54,0.35);background:none;}
-dialog form{margin:0;}
-dialog .err{font-size:12.5px;color:#F09166;min-height:1em;margin:2px 0 0;}
-dialog .small{font-size:12px;color:var(--ink-3);}
-dialog .status{white-space:normal;}
-.catver{display:block;margin-top:6px;font-size:11.5px;color:var(--ink-3);}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}.card{opacity:1!important;}}
-</style>
+<link rel="preload" href="assets/lumen/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/lumen/tokens.css">
+<link rel="stylesheet" href="assets/lumen/lumen.css">
+<link rel="stylesheet" href="assets/lumen/shell.css">
+<link rel="stylesheet" href="css/kms.css">
+<script src="js/theme.js"></script>
 </head>
-<body>
-<div class="glow"></div><div class="grain"></div>
-
-<div class="topbar"><div class="tinner">
-  <a class="brand" href="./index.html"><span class="mark"></span>Knowledge Management System</a>
-  <nav class="navlinks">
-    <a class="" href="./index.html">Roadmap</a>
-    <a class="on" href="./library.html">Library</a>
+<body class="pg-library">
+<div class="stage" aria-hidden="true"></div>
+<a class="skip" href="#main">Skip to the page</a>
+<div class="shell" id="app">
+  <nav class="rail" aria-label="Knowledge">
+    <a class="brand" href="./index.html"><svg class="mk" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3l11 6.3v13.4L16 29 5 22.7V9.3z" fill="none" stroke="currentColor" stroke-width="2" opacity=".55"/><path d="M16 9.5l5.6 3.2v6.6L16 22.5l-5.6-3.2v-6.6z" fill="currentColor" opacity=".9"/><circle cx="27" cy="9.3" r="2.6" fill="currentColor"/></svg><span>Knowledge</span></a>
+    <a href="./index.html"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5"/></svg>Roadmap</a>
+    <a href="./library.html" aria-current="page"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>Library</a>
+    <div class="foot">
+      <div class="lbl grp">Linked app</div>
+      <div class="apps"><a href="https://yapseng98.github.io/Personal-Planning/" target="_blank" rel="noopener noreferrer"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M8 17h6"/></svg>Planner<span class="ext"><svg class="ic i14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></span></a></div>
+    </div>
   </nav>
-  <div class="status"><span class="led" id="led"></span><span id="whereTxt">Loading&hellip;</span></div>
-  <button class="who" id="acctBtn" type="button">Sign in</button>
-</div></div>
-<div class="syncbar" id="syncBanner" role="status" hidden><span id="syncBannerText"></span><button type="button" id="syncRetry">Try again</button></div>
+  <main class="main" id="main">
+    <header class="topbar">
+      <a class="brand ph" href="./index.html"><svg class="mk" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3l11 6.3v13.4L16 29 5 22.7V9.3z" fill="none" stroke="currentColor" stroke-width="2" opacity=".55"/><path d="M16 9.5l5.6 3.2v6.6L16 22.5l-5.6-3.2v-6.6z" fill="currentColor" opacity=".9"/><circle cx="27" cy="9.3" r="2.6" fill="currentColor"/></svg><span>Knowledge</span></a>
+      <span class="sp"></span>
+      <span class="sync" id="syncLine" role="status"><span class="live off" id="led"></span><span id="whereTxt">Loading…</span></span>
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="Light theme"></button>
+      <button class="btn acct" type="button" id="acctBtn"><svg class="ic i16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="who">Sign in</span></button>
+      <a class="btn lap" href="https://yapseng98.github.io/Personal-Planning/" target="_blank" rel="noopener noreferrer"><svg class="ic i16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M8 17h6"/></svg>Open Planner<svg class="ic i14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+    </header>
+    <div class="syncbar" id="syncBanner" role="status" hidden><span id="syncBannerText"></span><button class="btn" type="button" id="syncRetry">Try again</button><button class="btn" type="button" id="syncSignIn" hidden>Sign in</button></div>
+    <div class="page-h"><h1 class="h1">Library</h1><div class="acts"><button class="btn" type="button" id="btnAdd"><svg class="ic i16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add resource</button><button class="icon-btn" type="button" id="btnMore" aria-label="More: export, restore, markdown"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></div></div>
+    <div class="panel hud libhud">
+      <div class="cell"><div class="lbl">Done</div><div class="v"><span id="sDone">0</span><small> of <span id="sTotal">132</span></small></div></div>
+      <div class="cell"><div class="lbl">In Planner</div><div class="v"><span id="sPlan">0</span><small> items</small></div></div>
+      <div class="cell"><div class="lbl">Starred</div><div class="v" id="sStar">0</div></div>
+      <div class="cell wk"><div class="lbl">Yours</div><div class="v" id="sMine">0</div></div>
+    </div>
+    <div class="filters">
+      <label class="qbox"><svg class="ic i16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" placeholder="Search resources, tracks or notes" aria-label="Search resources, tracks or notes"><span class="kbd lap" aria-hidden="true">/</span></label>
+      <div class="chips" id="fState" role="group" aria-label="Show">
+        <button class="chip" type="button" data-s="" aria-pressed="true">All</button>
+        <button class="chip" type="button" data-s="np" aria-pressed="false">Not planned</button>
+        <button class="chip" type="button" data-s="plan" aria-pressed="false">In Planner</button>
+        <button class="chip" type="button" data-s="done" aria-pressed="false">Done</button>
+        <button class="chip" type="button" data-s="star" aria-pressed="false">Starred</button>
+        <button class="chip" type="button" data-s="mine" aria-pressed="false">Mine</button>
+      </div>
+    </div>
+    <div class="libcols">
+      <nav class="panel tracks lap" id="trackList" aria-label="Tracks"></nav>
+      <div class="libmain">
+        <label class="trackpick ph" id="trackPickWrap"><span class="lbl">Track</span><select class="inp" id="trackPick"></select></label>
+        <div id="lib"></div>
+      </div>
+    </div>
+    <footer class="foot-note">Free sources only. Ticks, stars, notes and your own resources are saved on this device, and in Knowledge when you sign in with your Planner account, so your other devices see them too. Plans go to your Planner only when you press Add to Planner.<span class="catver" id="catVersion"></span></footer>
+  </main>
+</div>
+<nav class="tabbar bar-blur ph" aria-label="Pages">
+  <a href="./index.html"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5"/></svg>Roadmap</a>
+  <a href="./library.html" aria-current="page"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>Library</a>
+  <a href="https://yapseng98.github.io/Personal-Planning/" target="_blank" rel="noopener noreferrer"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M8 17h6"/></svg>Planner</a>
+</nav>
+<div class="toast kms-toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<div class="wrap">
+<dialog class="sheet" id="dlgItem" aria-label="Resource"><div class="sheet-handle ph" aria-hidden="true"></div><div class="sheet-body"></div><div class="sheet-foot kfoot"></div></dialog>
 
-<div class="hero">
-  <div>
-    <div class="eyebrow">Working set</div>
-    <h1>Resource library</h1>
-    <p class="lede">The same tracks as the roadmap, but every source is something you can tick off, star, annotate or add to. Progress saves automatically.</p>
+<dialog class="sheet sheet--small" id="dlgAcct" aria-labelledby="acctTitle">
+  <div class="sheet-body">
+    <div class="sh-top"><h2 class="h2" id="acctTitle">Sign in</h2><button class="icon-btn" type="button" id="acctClose" aria-label="Close"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p class="status-box" id="acctStatus" role="status"></p>
+    <form id="acctForm" method="dialog" autocomplete="on">
+      <p class="meta">Use your Planner username and password. This also signs in the Planner on this browser. Only your own account can open your Knowledge.</p>
+      <label class="lbl" for="acctUser">Planner username</label>
+      <input class="inp" id="acctUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false">
+      <label class="lbl" for="acctPass">Password</label>
+      <input class="inp" id="acctPass" name="password" type="password" autocomplete="current-password">
+      <p class="err" id="acctError" role="alert"></p>
+      <div class="btnrow wrap"><button type="button" class="btn" id="acctUseExisting" hidden>Use the Planner sign-in</button><span class="sp"></span><button class="btn btn--primary" id="acctSignIn" type="submit">Sign in</button></div>
+    </form>
+    <div id="acctIn" hidden>
+      <p class="meta" id="acctMove" hidden></p>
+      <p class="meta small">Signing out keeps your progress on this device. The Planner and the Daily Brief stay signed in.</p>
+      <div class="btnrow wrap"><button type="button" class="btn" id="acctBackup" hidden>Download old copy</button><button type="button" class="btn" id="acctSync">Sync now</button><button type="button" class="btn" id="acctOut">Sign out of Knowledge</button></div>
+    </div>
   </div>
-  <div class="stats">
-    <div class="stat"><b id="hDone">0</b><span>done</span></div>
-    <div class="stat"><b id="hMine">0</b><span>yours</span></div>
-    <div class="stat"><b id="hStar">0</b><span>starred</span></div>
-  </div>
-</div>
-
-<div class="bar">
-  <input type="search" id="q" placeholder="Search resources or skills">
-  <select id="fCat">
-    <option value="">All categories</option>
-    <option value="0">Build skills</option>
-    <option value="1">Data and architecture</option>
-    <option value="2">Delivery skills</option>
-    <option value="3">Cross-cutting</option>
-    <option value="4">Money and markets</option>
-  </select>
-  <div class="pills" id="fState">
-    <button class="pill on" data-s="">Everything</button>
-    <button class="pill" data-s="todo">To do</button>
-    <button class="pill" data-s="done">Done</button>
-    <button class="pill" data-s="star">Starred</button>
-    <button class="pill" data-s="mine">Mine</button>
-  </div>
-  <button class="primary" id="btnAdd">Add resource</button>
-  <button id="btnBackup">Backup</button>
-  <button id="btnRestore">Restore</button>
-  <button id="btnMd">Markdown</button>
-  <input type="file" id="fileIn" accept="application/json" hidden>
-</div>
-
-<div class="addbox" id="addbox">
-  <div class="grid5">
-    <input id="aTitle" placeholder="Title, e.g. Kubernetes basics course">
-    <input id="aUrl" placeholder="https://… (optional)">
-    <input id="aSkill" list="skillList" placeholder="skill / track">
-    <datalist id="skillList"></datalist>
-    <select id="aLevel"><option value="0">Foundation</option><option value="1">Working</option><option value="2">Expert</option></select>
-    <input id="aType" list="typeList" placeholder="type, e.g. doc" value="doc">
-    <datalist id="typeList"><option>doc</option><option>course</option><option>video</option><option>practice</option><option>book</option><option>site</option></datalist>
-  </div>
-  <div class="row2">
-    <input id="aNote" placeholder="Note to yourself (optional)">
-    <button class="primary" id="aSave">Save</button>
-    <button id="aCancel">Cancel</button>
-  </div>
-</div>
-
-<div class="summary">
-  <span><b id="sDone">0</b> of <b id="sTotal">0</b> done</span>
-  <div class="track"><i id="sBar" style="width:0%"></i></div>
-  <span><b id="sMine">0</b> yours · <b id="sStar">0</b> starred</span>
-  <button class="ghost" id="btnReset">Reset everything</button>
-</div>
-
-<div class="levels">
-  <div></div>
-  <div class="lv">Foundation<span>know the vocabulary</span></div>
-  <div class="lv">Working level<span>can do the job with it</span></div>
-  <div class="lv">Expert<span>others come to you</span></div>
-</div>
-
-<div id="app"></div>
-<footer>Free sources only. Ticks, stars, notes and your own resources are saved on this device, and in Knowledge when you sign in with your Planner account, so your other devices see them too.<br>Backup still downloads everything as a file.<span class="catver" id="catVersion"></span></footer>
-</div>
-
-<div class="toast" id="toast"></div>
-
-<dialog id="dlgMd">
-  <h3>Your library as markdown</h3>
-  <p>Select all and copy. Drops straight into Notion, Obsidian or a README with your progress intact.</p>
-  <textarea id="mdText" readonly></textarea>
-  <div class="dlgbtns"><button id="mdClose">Close</button></div>
 </dialog>
 
-<dialog id="dlgAcct" aria-labelledby="acctTitle">
-  <h3 id="acctTitle">Sign in</h3>
-  <div class="status" id="acctStatus" role="status"></div>
-  <form id="acctForm" method="dialog" autocomplete="on">
-    <p>Use your Planner username and password. This also signs in the Planner on this browser. Only your own account can open your Knowledge.</p>
-    <input id="acctUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Planner username" aria-label="Planner username">
-    <input id="acctPass" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">
-    <p class="err" id="acctError" role="alert"></p>
-    <div class="dlgbtns">
-      <button type="button" id="acctUseExisting" hidden>Use the Planner sign-in</button>
-      <button class="primary" id="acctSignIn" type="submit">Sign in</button>
+<dialog class="sheet sheet--small" id="dlgMove" aria-labelledby="moveTitle">
+  <div class="sheet-body">
+    <h2 class="h2" id="moveTitle">Your progress is now in Knowledge</h2>
+    <p class="meta" id="moveText"></p>
+    <p class="meta small">The old copy stays in this browser too. Download it if you want a file.</p>
+    <div class="btnrow wrap"><button type="button" class="btn" id="moveBackup">Download old copy</button><span class="sp"></span><button class="btn btn--primary" type="button" id="moveOk">OK</button></div>
+  </div>
+</dialog>
+
+<dialog class="sheet sheet--small" id="dlgEdit" aria-labelledby="editTitle">
+  <form class="sheet-body" id="editForm" method="dialog">
+    <h2 class="h2" id="editTitle">Add resource</h2>
+    <label class="lbl" for="eTitle">Title</label>
+    <input class="inp" id="eTitle" maxlength="300" placeholder="For example: Kubernetes basics course">
+    <label class="lbl" for="eUrl">Link (optional)</label>
+    <input class="inp" id="eUrl" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="https://…">
+    <label class="lbl" for="eSkill">Track</label>
+    <input class="inp" id="eSkill" list="skillList" placeholder="A track, or a name of your own"><datalist id="skillList"></datalist>
+    <div class="kv">
+      <div><label class="lbl" for="eLevel">Level</label><select class="inp" id="eLevel"><option value="0">Foundation</option><option value="1">Working</option><option value="2">Expert</option></select></div>
+      <div><label class="lbl" for="eType">Type</label><input class="inp" id="eType" list="typeList" value="doc"><datalist id="typeList"><option>doc</option><option>course</option><option>video</option><option>practice</option><option>book</option><option>site</option></datalist></div>
     </div>
+    <p class="err" id="editErr" role="alert"></p>
+    <div class="btnrow"><button type="button" class="btn" id="editCancel">Cancel</button><span class="sp"></span><button class="btn btn--primary" id="editSave" type="submit">Add</button></div>
   </form>
-  <div id="acctIn" hidden>
-    <p id="acctMove" hidden></p>
-    <p class="small">Signing out keeps your progress on this device. The Planner and the Daily Brief stay signed in.</p>
-    <div class="dlgbtns">
-      <button type="button" id="acctBackup" hidden>Download old copy</button>
-      <button type="button" id="acctSync">Sync now</button>
-      <button type="button" id="acctOut" class="ghost">Sign out of Knowledge</button>
+</dialog>
+
+<dialog class="sheet sheet--small" id="dlgMore" aria-labelledby="moreTitle">
+  <div class="sheet-body">
+    <div class="sh-top"><h2 class="h2" id="moreTitle">Your data</h2><button class="icon-btn" type="button" id="moreClose" aria-label="Close"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="choices">
+      <button class="btn" type="button" id="btnExport">Export everything <span class="meta">a JSON file: every item and plan, with the counts</span></button>
+      <button class="btn" type="button" id="btnRestore">Restore from a file <span class="meta">an export or an old backup</span></button>
+      <button class="btn" type="button" id="btnMd">Copy as Markdown <span class="meta">for Notion, Obsidian or a README</span></button>
+      <button class="btn" type="button" id="btnReset">Reset everything <span class="meta">clears ticks, stars, notes and your own resources</span></button>
     </div>
+    <input type="file" id="fileIn" accept="application/json" hidden>
   </div>
-  <div class="dlgbtns"><button type="button" id="acctClose">Close</button></div>
 </dialog>
-
-<dialog id="dlgMove" aria-labelledby="moveTitle">
-  <h3 id="moveTitle">Your progress is now in Knowledge</h3>
-  <p id="moveText"></p>
-  <p class="small">The old copy stays in this browser too. Download it if you want a file.</p>
-  <div class="dlgbtns"><button type="button" id="moveBackup">Download old copy</button><button class="primary" type="button" id="moveOk">OK</button></div>
+<dialog class="sheet" id="dlgMd" aria-labelledby="mdTitle">
+  <div class="sheet-body">
+    <h2 class="h2" id="mdTitle">Your library as Markdown</h2>
+    <p class="meta">Select all and copy. It keeps your ticks, stars and notes.</p>
+    <textarea class="inp md-in" id="mdText" readonly aria-label="Markdown"></textarea>
+  </div>
+  <div class="sheet-foot"><span class="sp"></span><button class="btn" type="button" id="mdClose">Close</button></div>
 </dialog>
-
 <script defer src="vendor/supabase-2.116.0.js" integrity="sha384-iLddHTLokph6Omwoyid4XKxHaWa6w41BnoEj0q5oOrzmYPpHIKt1wyjReA7s//pP"></script>
 <script type="module" src="js/library.js"></script>
 </body>
